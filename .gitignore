@@ -14,9 +14,14 @@ CLAUDE.local.md
 # so the product updates with `git pull` and your data never enters this repo.
 # Back them up like any important folder. To version them, give them their own
 # PRIVATE repository; never un-ignore them here (a GitHub fork of a public repo
-# is always public).
-/me/
-/workspaces/
+# is always public). No trailing slash, so even a symlink named me or workspaces
+# stays out of git. Keep them real folders, though: the memory pass won't write
+# through a symlink.
+# Maintainers: never track a file inside either folder, not even a README. A
+# tracked path lets `git pull` replace a symlinked data folder, so
+# `git ls-files me workspaces` must always print nothing.
+/me
+/workspaces
 
 # The pre-workspaces layout stays ignored until tools/migrate.py moves it
 /memory/

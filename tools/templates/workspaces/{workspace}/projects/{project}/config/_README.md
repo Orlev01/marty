@@ -1,6 +1,6 @@
 # config/ — per-project command extensions
 
-Some Marty commands read an optional extension file in a project's `config/` folder, named after the command. No file means the command's generic behaviour. A project's `config/` holds only the extension files it uses, and is created when the first one is; this note stays in `core/templates/` and is never copied.
+Some Marty commands read an optional extension file in a project's `config/` folder, named after the command. No file means the command's generic behaviour. A project's `config/` holds only the extension files it uses, and is created when the first one is; this note stays in `tools/templates/` and is never copied.
 
 ## `marty-status.md`
 

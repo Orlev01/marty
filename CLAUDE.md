@@ -23,7 +23,9 @@ Two gitignored folders, never committed:
 - `me/`: settings, values, north star, how [client] operates (`me.md`), the weekly plans (`weeks/`), career-level decisions and threads, cross-workspace people, private ideas, and [client]'s own skills (`skills/`) and template overrides (`templates/`)
 - `workspaces/<ws>/`: each workspace (an employer, a client, a business, personal life) with its people, its own task list, and its projects in `projects/<p>/`
 
-Everything else (`core/` including `core/templates/`, `skills/`, `tools/`, `.claude/commands/`) is the product. It updates with `git pull`. Never store [client]'s data in it, and never edit it to customise Marty for [client]: their additions go in `me/`.
+Everything else (`core/`, `skills/`, `tools/` including the blank forms in `tools/templates/`, `.claude/commands/`) is the product. It updates with `git pull`. Never store [client]'s data in it, and never edit it to customise Marty for [client]: their additions go in `me/`.
+
+Git ignores `me/` and `workspaces/`, so Grep finds nothing in them unless its `path` is one of them or a folder inside (a `glob` filter from the repo root doesn't help; Glob itself sees them). To find something of [client]'s, pass `me/` or `workspaces/` as the path, with `glob: "!**/ideas/**"` unless [client] asked about ideas. Everything under `tools/templates/` is a blank form, never [client]'s data; [client]'s own copies are in `me/templates/`.
 
 ## Tools, not shell
 
@@ -50,5 +52,5 @@ Full registry with one-line triggers, skills and `/marty-*` commands: `SKILLS.md
 
 - `core/project-structure.md`: workspaces, projects, workstreams, meetings, weeks, lifecycle, close-out
 - `core/memory.md`: what goes where, write protocol, lifecycle thresholds, the background pass
-- `core/templates/`: the skeletons commands copy, and how `me/templates/` overrides them (`core/templates/README.md`)
+- `tools/templates/`: the blank forms commands copy, and how `me/templates/` overrides them (`tools/templates/README.md`)
 - `tools/README.md`: the deterministic helpers (`tasks.py`, `scaffold.py`, `sources.py`, `save_transcript.py`, `migrate.py`, the memory pass)

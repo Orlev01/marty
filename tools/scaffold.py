@@ -15,9 +15,9 @@ me/weeks/ (one per person, with a section per workspace under Plan and Review),
 or prints the existing one; an old workspace argument (`week acme`) is accepted
 and ignored. Everything else refuses (exit 1) when the destination exists.
 
-Templates come from core/templates/. A file at the same path under me/templates/
-wins over it, and extra files there are copied too, so you can customise
-without editing tracked files. Placeholders: {Name} {slug} {KEY} {Workspace}
+Templates come from tools/templates/, beside this script. A file at the same
+path under me/templates/ wins over it, and extra files there are copied too, so
+you can customise without editing tracked files. Placeholders: {Name} {slug} {KEY} {Workspace}
 {workspace} {kind} {date} {YYYY} {ww} {monday} {sunday} {firstname}
 {firstname-lastname} {person-cmd}; [client] becomes the name in me/settings.md
 once it's set. Prints every path it creates. Self-test:
@@ -43,19 +43,28 @@ PROJ = WS + ("projects", "{project}")
 EACH_WS_RE = re.compile(r"^<!-- one section per workspace -->[ \t]*\n(.*?)^<!-- end -->[ \t]*\n?", re.M | re.S)
 
 
+def templates_root() -> Path:
+    """tools/templates/, beside this script. Missing means an incomplete checkout or copy: refuse,
+    rather than report success having created nothing."""
+    root = REPO / "tools" / "templates"
+    if not root.is_dir():
+        raise Refuse(f"no templates at {rel(root)}/ (is this checkout complete? `git status` shows what's missing)")
+    return root
+
+
 def tmpl(*parts: str) -> Path:
-    """core/templates mirrors the real tree: me/, and workspaces/{workspace}/ with its people/
+    """tools/templates mirrors the real tree: me/, and workspaces/{workspace}/ with its people/
     and projects/{project}/ inside. Names in {braces} are per-item templates. A file at the same
     path under me/templates/ wins."""
     own = REPO.joinpath("me", "templates", *parts)
-    return own if own.is_file() else REPO.joinpath("core", "templates", *parts)
+    return own if own.is_file() else templates_root().joinpath(*parts)
 
 
 def template_files(*parts: str) -> dict:
-    """{relative path: source} for a template folder: core/templates/ first, then me/templates/
+    """{relative path: source} for a template folder: tools/templates/ first, then me/templates/
     (which overrides a file at the same path and may add files of its own)."""
     out = {}
-    for root in (REPO.joinpath("core", "templates", *parts), REPO.joinpath("me", "templates", *parts)):
+    for root in (templates_root().joinpath(*parts), REPO.joinpath("me", "templates", *parts)):
         if root.is_dir():
             for p in sorted(root.rglob("*")):
                 if p.is_file():
@@ -97,6 +106,9 @@ def copy_tree(parts: tuple, dest: Path, values: dict, client: str | None = None,
     """Copy the template's shared files. Per-item templates (any path part in {braces}, like
     projects/{project}/ or people/{firstname-lastname}.md) are left for their own commands, and a
     folder is only created when a file lands in it."""
+    base = templates_root().joinpath(*parts)  # a missing or partial copy refuses instead of creating nothing
+    if not any(p.is_file() and p.name not in skip and "{" not in p.relative_to(base).as_posix() for p in base.rglob("*")):
+        raise Refuse(f"no templates at {rel(base)}/ (is this checkout complete?)")
     created = []
     for rel_path, src in sorted(template_files(*parts).items()):
         if src.name in skip or any("{" in part for part in rel_path.parts):
@@ -261,8 +273,8 @@ def cmd_workstream(a) -> list:
     if dest.exists():
         raise Refuse(f"{rel(dest)} already exists")
     name = a.name or slug.replace("-", " ").title()
-    dest.parent.mkdir(parents=True, exist_ok=True)
     text = tmpl(*PROJ, "workstreams", "{workstream}.md").read_text(encoding="utf-8")
+    dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(fill(text, {"Name": name, "slug": slug, "date": tasks.today().isoformat()}, client_name()),
                     encoding="utf-8")
     km = pdir / "knowledge-map.md"
@@ -297,8 +309,8 @@ def cmd_person(a) -> list:
     values = {"Name": name, "slug": slug, "firstname-lastname": slug, "firstname": slug.split("-")[0],
               "workspace": ws, "Workspace": "me" if me_person else ws_name(ws), "date": tasks.today().isoformat(),
               "person-cmd": f"python3 tools/tasks.py person {slug}" + ("" if me_person else f" --workspace {ws}")}
-    dest.parent.mkdir(parents=True, exist_ok=True)
     text = tmpl(*WS, "people", "{firstname-lastname}.md").read_text(encoding="utf-8")
+    dest.parent.mkdir(parents=True, exist_ok=True)
     body = fill(text, values, client_name())
     body = re.sub(r"\A(# [^\n]*\n)\n> .*?\n\n", r"\1\n", body, count=1, flags=re.S)  # drop the how-to note
     dest.write_text(body, encoding="utf-8")
@@ -373,7 +385,7 @@ def self_test() -> int:
     global REPO
     real = REPO
     tmp = Path(tempfile.mkdtemp(prefix="marty-scaffold-test-")).resolve()
-    shutil.copytree(real / "core" / "templates", tmp / "core" / "templates")
+    shutil.copytree(real / "tools" / "templates", tmp / "tools" / "templates")
     REPO = tasks.REPO = tmp
     tasks._SETTINGS_CACHE.clear()
     os.environ["MARTY_TODAY"] = "2026-12-14"
@@ -487,7 +499,7 @@ def self_test() -> int:
         check("me/templates overrides a template file", "My own layout." in (tmp / "workspaces" / "beta" / "workspace.md").read_text(), True)
         check("me/templates can add a file", (tmp / "workspaces" / "beta" / "projects" / "launch" / "risks.md").read_text(),
               "# Risks — Launch\n")
-        check("core templates still fill the rest", (tmp / "workspaces" / "beta" / "tasks.md").exists(), True)
+        check("tools/templates still fill the rest", (tmp / "workspaces" / "beta" / "tasks.md").exists(), True)
 
         (tmp / "elsewhere").mkdir()
         (tmp / "workspaces" / "gamma").mkdir()
@@ -500,6 +512,26 @@ def self_test() -> int:
         with contextlib.redirect_stdout(buf):
             tasks.main(["add", "--to", "website-refresh", "First", "task"])
         check("tasks.py sees the new project", buf.getvalue().split()[3], "WEB-1")
+
+        own_person = tmp / "me" / "templates" / "workspaces" / "{workspace}" / "people" / "{firstname-lastname}.md"
+        own_person.parent.mkdir(parents=True, exist_ok=True)
+        own_person.write_text("# {Name}\n\nMY PERSON LAYOUT\n")
+        run("person", "beta", "kai-moss", "--name", "Kai Moss")
+        check("me/templates overrides a single-file template (tmpl)",
+              "MY PERSON LAYOUT" in (tmp / "workspaces" / "beta" / "people" / "kai-moss.md").read_text(), True)
+        (tmp / "tools" / "templates" / "workspaces").rename(tmp / "tools" / "workspaces-moved")
+        rc, out = run("workspace", "epsilon", "--name", "Epsilon")
+        check("partial tools/templates/: refuses and creates nothing",
+              (rc, "no templates at tools/templates/workspaces/{workspace}/" in out, (tmp / "workspaces" / "epsilon").exists()),
+              (1, True, False))
+        (tmp / "tools" / "workspaces-moved").rename(tmp / "tools" / "templates" / "workspaces")
+        (tmp / "tools" / "templates").rename(tmp / "tools" / "templates-moved")
+        rc, out = run("workstream", "beta/launch", "scope")
+        check("no tools/templates/: workstream refuses without leaving a folder",
+              (rc, (tmp / "workspaces" / "beta" / "projects" / "launch" / "workstreams").exists()), (1, False))
+        rc, out = run("workspace", "delta", "--name", "Delta")
+        check("no tools/templates/: refuses and creates nothing (not a silent success)",
+              (rc, "no templates at tools/templates/" in out, (tmp / "workspaces" / "delta").exists()), (1, True, False))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
         REPO = tasks.REPO = real

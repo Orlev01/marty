@@ -15,7 +15,7 @@ And because Marty sees how your work actually goes, it coaches you. It notices t
 
 Marty is a folder you open in Claude Code: small markdown files and a few deterministic Python scripts. There's no app, no database, and no separate account. Open Claude Code in the folder and Marty reads how it should work (`core/`), who you are (`me/`), and what you're working on (`workspaces/`), then runs your projects with you from that context, session after session.
 
-Your data is plain markdown you can read, edit, or delete, kept in `me/` and `workspaces/` on your machine, and git never commits it. Like anything in a Claude Code session, what Marty reads goes to Anthropic's API (see [Privacy](#privacy-and-backups)).
+Your data is plain markdown you can read, edit, or delete. It's kept in `me/` and `workspaces/` on your machine and git never commits it, so you won't see those two folders on GitHub. Like anything in a Claude Code session, what Marty reads goes to Anthropic's API (see [Privacy](#privacy-and-backups)).
 
 ---
 
@@ -28,16 +28,17 @@ marty/
   CLAUDE.md          ← the manifest; Claude reads this first
   SKILLS.md          ← every skill and command, with triggers
   SPEC.md            ← the design and the reasons behind it; not needed to use Marty
-  core/              ← how Marty works: tasks, projects, memory, coaching posture
-    templates/       ← blank copies of your files, which the commands fill in
+  core/              ← Marty's rulebook: tasks, projects, memory, coaching posture
   skills/            ← coaching and domain skills, loaded on demand
   tools/             ← the task engine, scaffolding, sources, transcript save, memory pass, migration
+    templates/       ← blank forms the commands copy into me/ and workspaces/
   .claude/commands/  ← the /marty-* slash commands
 
-  me/                ← about YOU (gitignored; created by /marty-onboard)
+  ── on your computer only (git never commits these, so GitHub doesn't show them) ──
+  me/                ← about YOU, across all your workspaces (created by /marty-onboard)
     settings.md  values.md  north-star.md  me.md  decisions.md  open-threads.md
     weeks/                     your weekly plan and review, one file per week, across all workspaces
-  workspaces/        ← YOUR work (gitignored; created by /marty-onboard)
+  workspaces/        ← YOUR work (created by /marty-onboard)
     acme/                      a workspace
       workspace.md             your role, key people, tools, who you report to
       tasks.md                 tasks that belong to no project
@@ -55,7 +56,9 @@ marty/
           sources/             what the project draws on beyond its folder
 ```
 
-**Product vs your data.** Everything outside `me/` and `workspaces/` is the product, and it updates with `git pull`. Everything inside them is yours, and git never commits it. The full model is in `core/project-structure.md`.
+**Product vs your data.** Everything outside `me/` and `workspaces/` is the product, and it updates with `git pull`. Everything inside them is yours and git never commits it, so those two folders aren't on GitHub: they appear on your computer when you run `/marty-onboard`. The blank forms they start from are in `tools/templates/`. The full model is in `core/project-structure.md`.
+
+**Files or folders?** Lists are files: a workspace's or project's tasks, decisions, open threads and sources each sit in one file, next to its profile (`workspace.md` or `project.md`). Things that each need their own page (people, projects, meetings, workstreams) get a folder with one file per item. A project's `sources/` is a folder because `/marty-reconcile` also keeps snapshots there.
 
 **The words Marty uses**, one meaning each:
 - **Workspace:** an ongoing area with no end date (an employer, a client, your business, personal life). It holds projects, people, and a task list for things that belong to no project.
@@ -226,7 +229,7 @@ It's off until you opt in. `/marty-onboard` walks you through it, or see "Hook s
 Your changes go in `me/`, so updates never fight them:
 - **Settings:** `me/settings.md` (coaching level, weekly rhythm, task defaults, the memory pass).
 - **Your own skills:** `/marty-new-skill` writes them to `me/skills/` and registers them in `me/skills/SKILLS.md`, which Marty reads next to the built-in `SKILLS.md`.
-- **Templates:** to change how new projects, people, or weeks start, copy the file from `core/templates/` to the same path under `me/templates/` and edit the copy. Marty's scaffolding uses yours first.
+- **Templates:** to change how new projects, people, or weeks start, copy the file from `tools/templates/` to the same path under `me/templates/` and edit the copy. Marty's scaffolding uses yours first.
 - **Your coaching frame:** write `me/analogy.md` to replace the cornerman.
 
 ---
@@ -248,6 +251,8 @@ git stash pop   # re-applies your edit; fix any conflict it reports
 **Cloned before 12 December 2026?** The repository's history was replaced that day, so `git pull` stops with an error about divergent branches or unrelated histories. Nothing of yours is lost; git has never tracked your data.
 - If you have `me/` and `workspaces/` folders, run `git fetch origin`, then `git reset --hard origin/main`. It updates the product files and leaves your two folders alone. It also discards any edits you made to product files, so copy those somewhere first.
 - If you have `missions/` or `memory/` folders, follow the next paragraph. The migration moves you onto the new history by itself.
+
+**Added your own file under `core/templates/`?** The blank forms now live in `tools/templates/`. Move your file to the same path under `me/templates/`, where Marty looks first and `git pull` never reaches.
 
 **Coming from an older Marty** (one with `missions/`, `memory/`, and `people/` folders, before workspaces)? A plain `git pull` may refuse, because onboarding used to write your answers into tracked files. Run the migration straight from the new code instead:
 

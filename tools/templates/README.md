@@ -1,10 +1,17 @@
 # Templates
 
-A blank copy of your data tree. The `/marty-*` commands copy from here (through `tools/scaffold.py`) when they create something, and each file sits where its copy will land. Files named `_README.md` are notes about the template and are never copied.
+These are blank forms, not your data. When you onboard, or create a workspace, project, person, week, or workstream, `tools/scaffold.py` copies the matching form from here and fills in the names.
+
+**Your real files are not here.** They're in `me/` and `workspaces/`, at the top of your Marty folder, on your own computer. Git never commits those two folders, so GitHub never shows them. This folder is laid out like them, so you can see where each form lands.
+
+**Why some entries are files and some are folders:** lists are files (tasks, decisions, open threads and sources each sit in one file, next to the profile, `workspace.md` or `project.md`); things that each need their own page (people, projects, meetings, workstreams) get a folder with one file per item. A project's `sources/` is a folder because `/marty-reconcile` also keeps snapshots there.
+
+Files named `_README.md` are notes about a template and are never copied.
 
 ```
-core/templates/                          your data (gitignored)
+tools/templates/                     ->  your data (on your computer only)
   me/                                ->  me/
+    settings.md  values.md  north-star.md  me.md  decisions.md  open-threads.md  ideas/
     weeks/
       {YYYY}-W{ww}.md                ->  me/weeks/2026-W51.md
   workspaces/
@@ -22,7 +29,7 @@ core/templates/                          your data (gitignored)
           config/_README.md              the formats for optional command extensions (never copied)
 ```
 
-A name in `{braces}` is one item of many: a week, a person, a project, a workstream. It's created by its own command, not copied along with its parent. A project gets a `config/` folder only when it needs a command extension.
+A name in `{braces}` is one item of many: a workspace, a project, a person, a week, a workstream. It's created by its own command, not copied along with its parent. A project gets a `config/` folder only when it needs a command extension.
 
 | What | Created by |
 |------|-----------|
@@ -32,8 +39,6 @@ A name in `{braces}` is one item of many: a week, a person, a project, a workstr
 | a person | `/marty-onboard`, `/marty-process-transcript`, `/marty-new-workspace`, or `python3 tools/scaffold.py person` (`me` in place of the workspace for someone you know across workspaces) |
 | a week | `/marty-plan`, `/marty-review` |
 | a workstream | whichever command opens one (`python3 tools/scaffold.py workstream`) |
-
-These files are part of the product: they update with `git pull`, and nothing personal is ever stored here.
 
 **Placeholders** the commands fill in:
 - `{Name}`: the human name

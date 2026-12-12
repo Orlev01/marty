@@ -33,9 +33,10 @@ Marty is a project manager first and a coach second: a folder of markdown files 
 ```
 marty/
   CLAUDE.md  SKILLS.md  SPEC.md  README.md
-  core/                the operating instructions; core/templates/ mirrors the data tree
+  core/                the operating instructions (the rulebook CLAUDE.md imports)
   skills/              inner/  outer/  knowledge/  _template.md
   tools/               the deterministic helpers (section 12)
+    templates/         the blank forms scaffold.py copies; laid out like me/ and workspaces/
   .claude/commands/    the /marty-* slash commands
   me/                  [client] across every workspace (gitignored)
     settings.md  values.md  north-star.md  me.md  decisions.md  open-threads.md
@@ -51,15 +52,17 @@ marty/
     _archive/
 ```
 
-**The split.** Everything outside `me/` and `workspaces/` is the product: tracked, and updated with `git pull`. Everything inside them is [client]'s data: gitignored and never committed. So `git pull` never collides with onboarding answers or project notes, and the public repo never carries anyone's data.
+**The split.** Everything outside `me/` and `workspaces/` is the product: tracked, and updated with `git pull`. Everything inside them is [client]'s data: gitignored and never committed. So `git pull` never collides with onboarding answers or project notes, and the public repo never carries anyone's data. Nothing of the product's lives inside the data folders (v2 kept tracked templates there; v3 doesn't), so `git pull` never touches them and either can be its own private git repository. The cost is that GitHub can't show them, so `README.md`, `core/README.md`, `tools/README.md` and `tools/templates/README.md` each say where they are.
+
+**Lists are files; things with their own pages are folders.** The rule and its one exception (a project's `sources/`) are in `core/project-structure.md`.
 
 **Customising without editing tracked files.** [client]'s changes live in `me/` too. (Editing a product file still works, but the next `git pull` may then stop and ask to commit or stash first.)
 - `me/settings.md`: coaching level, disagreement style, weekly rhythm, task defaults, the memory pass.
 - `me/skills/`: [client]'s own skills, listed in `me/skills/SKILLS.md`, which `CLAUDE.md` tells Marty to read when it exists.
-- `me/templates/`: overrides at the same paths as `core/templates/`. `scaffold.py` prefers a file there and also copies extra files it finds there.
+- `me/templates/`: overrides at the same paths as `tools/templates/`. `scaffold.py` prefers a file there and also copies extra files it finds there.
 - `me/analogy.md`: replaces the default coaching frame.
 
-**Templates.** Commands create data files by copying from `core/templates/` through `scaffold.py`, which fills placeholders (`{Name}`, `{slug}`, `{KEY}`, `{date}`…) and never overwrites. A file named in `{braces}` is one of many (a week, a person, a workstream) and is created by its own command. Any other `{…}` text is a setup prompt that stays until there's a real answer.
+**Templates.** Commands create data files by copying from `tools/templates/` through `scaffold.py`, which fills placeholders (`{Name}`, `{slug}`, `{KEY}`, `{date}`…) and never overwrites. A file named in `{braces}` is one of many (a week, a person, a workstream) and is created by its own command. Any other `{…}` text is a setup prompt that stays until there's a real answer.
 
 ## 4. Workspaces and Projects
 
@@ -268,7 +271,7 @@ Most of the time no command is needed: [client] says what happened and Marty cap
 | | `/marty-new-skill` | Create a skill of [client]'s own in `me/skills/` |
 | | `/marty-foundations-first-explainer` | Teach a topic bottom-up |
 
-`/marty-reconcile`, `/marty-thread-review`, and `/marty-close-project` run only when [client] types them: Marty suggests them but never starts them. A project can extend `/marty-status`, `/marty-process-transcript`, `/marty-reconcile`, and `/marty-report` with a file of the same name in its `config/` folder (formats in `core/templates/`).
+`/marty-reconcile`, `/marty-thread-review`, and `/marty-close-project` run only when [client] types them: Marty suggests them but never starts them. A project can extend `/marty-status`, `/marty-process-transcript`, `/marty-reconcile`, and `/marty-report` with a file of the same name in its `config/` folder (formats in `tools/templates/`).
 
 ## 12. Tools
 
@@ -289,7 +292,7 @@ All in `tools/`, Python 3.8+, no dependencies, each with a `--self-test` that ru
 - Keep `core/`, `skills/`, and templates free of anyone's data. Examples use invented names (Acme, Dana, `WEB-12`), and a skill states defaults, never one person's voice or values as the user's.
 - One home per rule. The signal table lives only in `core/tasks.md` and the coaching levels only in `core/coaching-posture.md`; other files point to them.
 - A new mechanical step goes in `tools/`, with a self-test, not in prompt text.
-- A product skill is registered in `SKILLS.md`, `CLAUDE.md`, and `core/skill-invocation.md`. A change to how new files start goes in `core/templates/`.
+- A product skill is registered in `SKILLS.md`, `CLAUDE.md`, and `core/skill-invocation.md`. A change to how new files start goes in `tools/templates/`.
 - When this document and `core/` disagree, fix one of them rather than leave the contradiction.
 
 ## History

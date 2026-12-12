@@ -33,9 +33,13 @@ workspaces/
   _archive/                           workspaces [client] has left
 ```
 
-A new project starts with `project.md`, `tasks.md`, `decisions.md`, `knowledge-map.md`, and `sources/`. Everything from `workstreams/` down appears when it's needed (see `core/templates/workspaces/{workspace}/projects/{project}/_README.md`).
+**Lists are files; things with their own pages are folders.** A workspace or project keeps each list in one file (tasks, decisions, open threads, sources) next to its profile (`workspace.md` or `project.md`). People, projects, meetings and workstreams each get a page of their own, so each kind has a folder. A project's `sources/` is a folder because `/marty-reconcile` keeps pulled snapshots and state beside the registry; a workspace only lists what's registered, so `sources.md` is one file.
 
-[client]'s own additions live in `me/` too, so `git pull` never touches them: their skills in `me/skills/` (registered in `me/skills/SKILLS.md`), and template overrides in `me/templates/`, at the same paths as `core/templates/` (`tools/scaffold.py` uses an override when one exists).
+Nothing in `me/` or `workspaces/` belongs to the product, so `git pull` never touches them, either can be its own private git repository, and GitHub doesn't show them. Their blank forms are in `tools/templates/`.
+
+A new project starts with `project.md`, `tasks.md`, `decisions.md`, `knowledge-map.md`, and `sources/`. Everything from `workstreams/` down appears when it's needed (see `tools/templates/workspaces/{workspace}/projects/{project}/_README.md`).
+
+[client]'s own additions live in `me/` too, so `git pull` never touches them: their skills in `me/skills/` (registered in `me/skills/SKILLS.md`), and template overrides in `me/templates/`, at the same paths as `tools/templates/` (`tools/scaffold.py` uses an override when one exists).
 
 ## Workspaces
 
@@ -71,7 +75,7 @@ Session start loads every `active` project, or with more than three, only the on
 
 ## Workstreams
 
-Big projects have parallel strands of work: "pricing", "the vendor migration", "hiring the lead". Each gets a file in `workstreams/` (from `core/templates/workspaces/{workspace}/projects/{project}/workstreams/{workstream}.md`): a current-state paragraph at the top, then a dated log. The project's `knowledge-map.md` indexes them with trigger words. Session start reads only the index, and a workstream file is read when the conversation enters it.
+Big projects have parallel strands of work: "pricing", "the vendor migration", "hiring the lead". Each gets a file in `workstreams/` (from `tools/templates/workspaces/{workspace}/projects/{project}/workstreams/{workstream}.md`): a current-state paragraph at the top, then a dated log. The project's `knowledge-map.md` indexes them with trigger words. Session start reads only the index, and a workstream file is read when the conversation enters it.
 
 Tasks for a workstream carry `ws:<file-name>`. Decisions stay in `decisions.md`, with the workstream log pointing to them. Meetings stay in `meetings/`, with the log linking them. A workstream closes when its work is done: its file moves to `_archive/workstreams/` and its knowledge-map row moves to the **Closed** table with a one-line outcome.
 
@@ -97,7 +101,7 @@ Small projects don't need workstreams. Tasks, decisions, and meeting notes are e
 
 ## Weeks and reports
 
-- **One week file per person, not per workspace**, because capacity is [client]'s, however many workspaces there are. `/marty-plan` writes `me/weeks/<YYYY>-W<ww>.md` (from `core/templates/me/weeks/{YYYY}-W{ww}.md`): the week's focus and priorities, with one section per workspace when there are several and one cap of 3–5 priorities across all of them. `/marty-review` adds the review: done against plan, what slipped, health, the pattern, next week's adjustment.
+- **One week file per person, not per workspace**, because capacity is [client]'s, however many workspaces there are. `/marty-plan` writes `me/weeks/<YYYY>-W<ww>.md` (from `tools/templates/me/weeks/{YYYY}-W{ww}.md`): the week's focus and priorities, with one section per workspace when there are several and one cap of 3–5 priorities across all of them. `/marty-review` adds the review: done against plan, what slipped, health, the pattern, next week's adjustment.
 - **Weekends.** On Saturday or Sunday, `/marty-plan` plans the coming week. `/marty-review` reviews the most recent week that has a plan and no review yet, so a Monday-morning review of last week works.
 - `/marty-report` reads only its own workspace's section of the week file, and saves each report to the project's (or workspace's) `reports/` folder, so the next one knows what was already said.
 

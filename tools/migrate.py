@@ -117,13 +117,18 @@ def git(repo: Path, *args, check=True) -> str:
     return r.stdout
 
 
+# Where the templates live: tools/templates/ now, core/templates/ in the first workspaces release
+TEMPLATE_ROOTS = ("tools/templates", "core/templates")
+
+
 def template(repo: Path, *candidates: str) -> Path:
-    """A file under core/templates/ (mirrored tree first, then the earlier flat layout)."""
-    for c in candidates:
-        p = repo / "core" / "templates" / c
-        if p.exists():
-            return p
-    raise SystemExit(f"template not found: core/templates/{candidates[0]} (is this checkout up to date?)")
+    """A template file (mirrored tree first, then the earlier flat layout)."""
+    for root in TEMPLATE_ROOTS:
+        for c in candidates:
+            p = repo / root / c
+            if p.exists():
+                return p
+    raise SystemExit(f"template not found: {TEMPLATE_ROOTS[0]}/{candidates[0]} (is this checkout up to date?)")
 
 
 def is_git(repo: Path) -> bool:
@@ -131,7 +136,8 @@ def is_git(repo: Path) -> bool:
 
 
 def on_new_version(repo: Path) -> bool:
-    return (repo / "core" / "tasks.md").exists() and (repo / "core" / "templates").is_dir()
+    """The workspaces layout: core/tasks.md plus a templates folder (in either place)."""
+    return (repo / "core" / "tasks.md").exists() and any((repo / r).is_dir() for r in TEMPLATE_ROOTS)
 
 
 def upstream_replaced(repo: Path) -> bool:
@@ -231,7 +237,7 @@ def pre_pull(repo: Path, plan: Plan, pull: bool) -> bool:
     then pull. Returns True when the new templates are in place afterwards."""
     if on_new_version(repo):
         return True
-    print("This checkout is the old version (no core/templates/). Step 1: make `git pull` clean.")
+    print("This checkout is the old version (before workspaces). Step 1: make `git pull` clean.")
     if not is_git(repo):
         raise SystemExit("not a git checkout: download the new version, copy your memory/, people/, "
                          "missions/, ideas/ and edited core files next to it, then run this script there")
@@ -581,7 +587,7 @@ def post_pull(repo: Path, plan: Plan, ws_name: str | None, kind: str):
                 (repo / dest).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(str(src), str(repo / dest))
     if not (repo / "me" / "settings.md").exists() or not done_before:
-        plan.say("create the rest of me/ from core/templates/me/")
+        plan.say("create the rest of me/ from tools/templates/me/")
         if plan.apply:
             scaffolded(scaffold.cmd_me, argparse.Namespace(name=None))
     if old_cfg:
@@ -785,7 +791,7 @@ def self_test() -> int:
 
     def new_repo(name: str) -> Path:
         r = tmp / name
-        shutil.copytree(str(here / "core" / "templates"), str(r / "core" / "templates"))
+        shutil.copytree(str(here / "tools" / "templates"), str(r / "tools" / "templates"))
         for f in ("tasks.py", "scaffold.py", "migrate.py"):
             w(r / "tools" / f, (here / "tools" / f).read_bytes(), raw=True)
         w(r / "core" / "tasks.md", "# Tasks\n")
@@ -865,6 +871,16 @@ def self_test() -> int:
         rc, out = run("--repo", str(r2), "--apply")
         check("no --workspace: stops before anything moves", (rc, "Give a workspace" in out, (r2 / "me").exists()), (1, True, False))
 
+        v = tmp / "versions"  # templates in core/ (the first workspaces release) or tools/ (now)
+        w(v / "core" / "tasks.md", "# Tasks\n")
+        w(v / "core" / "templates" / "workspaces" / "{workspace}" / "sources.md", "core copy\n")
+        before_move = (on_new_version(v), read_text(template(v, "workspaces/{workspace}/sources.md")))
+        w(v / "tools" / "templates" / "workspaces" / "{workspace}" / "sources.md", "tools copy\n")
+        check("the new version is found with templates in core/ (first release) or tools/ (now)",
+              (before_move[0], on_new_version(v), on_new_version(tmp)), (True, True, False))
+        check("templates come from tools/templates/, or core/templates/ in a checkout from before the move",
+              (before_move[1], read_text(template(v, "workspaces/{workspace}/sources.md"))), ("core copy\n", "tools copy\n"))
+
         if shutil.which("git"):
             g = tmp / "g"
             g.mkdir()
@@ -905,7 +921,7 @@ def self_test() -> int:
             (fresh / "café.md").unlink()
             (fresh / "core" / "values.md").unlink()
             w(fresh / "core" / "tasks.md", "# Tasks\n")
-            w(fresh / "core" / "templates" / "README.md", "# Templates\n")
+            w(fresh / "tools" / "templates" / "README.md", "# Templates\n")
             w(fresh / "tools" / "tasks.py", "# the task engine\n")
             sh("add", "-A", cwd=fresh)
             sh("commit", "-qm", "new history", cwd=fresh)

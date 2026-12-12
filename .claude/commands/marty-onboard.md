@@ -35,7 +35,7 @@ A few plain sentences:
 ### 1. You
 
 "What should I call you, and what's your role?"
-→ `python3 tools/scaffold.py me --name "{name}"` (creates `me/` from `core/templates/me/`). If they mention their pronouns, set `pronouns:` in `me/settings.md`; don't ask, and don't guess from the name (the default is they/them).
+→ `python3 tools/scaffold.py me --name "{name}"` (creates `me/` from `tools/templates/me/`). If they mention their pronouns, set `pronouns:` in `me/settings.md`; don't ask, and don't guess from the name (the default is they/them).
 → This first script call brings Claude Code's permission prompt. Say in one line that choosing "don't ask again" for `python3 tools/scaffold.py` now, and for `python3 tools/tasks.py` in section 4, keeps setup fast; both only write under `me/` and `workspaces/`.
 → Add a dated Onboarding entry to `me/me.md`: how they describe their work and how they say they operate, in their words. It's a behavioural log entry, not a profile. Write at least a one-line dated entry even if they skip, so the log starts from how they arrived.
 

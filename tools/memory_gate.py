@@ -340,7 +340,7 @@ def self_test():
     try:
         ws = REPO / "workspaces" / "acme"
         proj = ws / "projects" / "web"
-        for d in ("me", "core", "core/templates/workspaces/{workspace}/projects/{project}", proj / "workstreams", ws / "projects" / "_archive" / "old"):
+        for d in ("me", "core", "tools/templates/workspaces/{workspace}/projects/{project}", proj / "workstreams", ws / "projects" / "_archive" / "old"):
             (REPO / d).mkdir(parents=True, exist_ok=True)
         (ws / "workspace.md").write_text("# Workspace: Acme\n", encoding="utf-8")
         (proj / "project.md").write_text("# Project: Web\n", encoding="utf-8")
@@ -351,7 +351,7 @@ def self_test():
                                            "**Decision:** Webflow\n\n## Resolved\n", encoding="utf-8")
         tasks_text = ("# Tasks\n\n## Open\n\n- [ ] WEB-1 Ship it added:2026-12-01\n  - context note\n"
                       "- [ ] WEB-2 Review copy added:2026-12-01\n- [ ] WEB-3 Book offsite added:2026-12-01\n\n## Done\n")
-        for f in (proj / "tasks.md", ws / "tasks.md", REPO / "core" / "templates" / "workspaces" / "{workspace}" / "projects" / "{project}" / "tasks.md"):
+        for f in (proj / "tasks.md", ws / "tasks.md", REPO / "tools" / "templates" / "workspaces" / "{workspace}" / "projects" / "{project}" / "tasks.md"):
             f.write_text(tasks_text, encoding="utf-8")
         (proj / "workstreams" / "pricing.md").write_text("# Pricing\n\n## Log\n\n- 2026-12-01 — kickoff\n", encoding="utf-8")
         (REPO / "me" / "decisions.md").write_text("# Decisions\n\n## Active\n", encoding="utf-8")
@@ -383,7 +383,7 @@ def self_test():
         check("nonexistent project denied", j("Edit", file_path=str(ws / "projects" / "nope" / "tasks.md"), old_string="a", new_string="a\nb"), False)
         check("archived project denied", j("Edit", file_path=str(ws / "projects" / "_archive" / "old" / "decisions.md"), old_string="## Active", new_string="## Active\nx"), False)
         check("nonexistent workspace denied", j("Edit", file_path=str(REPO / "workspaces" / "nope" / "tasks.md"), old_string="a", new_string="a\nb"), False)
-        check("template denied", j("Edit", file_path=str(REPO / "core" / "templates" / "workspaces" / "{workspace}" / "projects" / "{project}" / "tasks.md"), old_string="## Open", new_string="## Open\n- [ ] x"), False)
+        check("template denied", j("Edit", file_path=str(REPO / "tools" / "templates" / "workspaces" / "{workspace}" / "projects" / "{project}" / "tasks.md"), old_string="## Open", new_string="## Open\n- [ ] x"), False)
         check("multiedit denied", j("MultiEdit", file_path=mem, edits=[{"old_string": "## Active", "new_string": "## Active\nx"}]), False)
         check("read tool passes through", j("Read", file_path=core), True)
         check("no file_path denied", judge({"tool_name": "Write", "tool_input": {}, "cwd": ""})[0], False)
