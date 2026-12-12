@@ -1,0 +1,29 @@
+.DS_Store
+
+# Only the project commands in .claude/ ship with the repo (this overrides any global
+# ignore of .claude/); everything else there stays local
+!.claude/
+.claude/*
+!.claude/commands/
+CLAUDE.local.md
+.env
+.venv/
+
+# ── Your data ───────────────────────────────────────────────────────
+# Everything personal lives in me/ and workspaces/. Neither is ever committed,
+# so the product updates with `git pull` and your data never enters this repo.
+# Back them up like any important folder. To version them, give them their own
+# PRIVATE repository; never un-ignore them here (a GitHub fork of a public repo
+# is always public).
+/me/
+/workspaces/
+
+# The pre-workspaces layout stays ignored until tools/migrate.py moves it
+/memory/
+/people/
+/missions/
+/ideas/
+# The retired console's generated files embed your records: keep any leftovers out of git
+/console/
+
+__pycache__/

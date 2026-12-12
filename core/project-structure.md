@@ -1,0 +1,121 @@
+# Workspaces and Projects
+
+How [client]'s work is organised on disk, and the lifecycle of each piece. Everything here lives under two gitignored folders, `me/` and `workspaces/`, so the product updates with `git pull` and nothing personal is ever committed.
+
+## The shape
+
+```
+me/                                   [client] across every workspace
+  settings.md  values.md  north-star.md  me.md  decisions.md  open-threads.md
+  weeks/                              <YYYY>-W<ww>.md: the week's plan and review, across all workspaces
+  people/  ideas/  memory-pass.log
+  analogy.md  skills/  templates/     optional: [client]'s own coaching frame, skills, and template overrides
+workspaces/
+  <ws>/                               a company, a client, [client]'s own business, or personal life
+    workspace.md                      what it is, [client]'s role, key people, tools, reporting
+    tasks.md                          tasks that belong to no project
+    decisions.md  open-threads.md     workspace-level decisions and ongoing topics
+    sources.md                        DMs, calendar, anything that spans its projects
+    people/                           index.md + one profile per person
+    meetings/                         notes from meetings that span projects (e.g. a 1:1 with a manager)
+    reports/                          status reports for the workspace as a whole
+    projects/
+      <p>/                            a piece of work with a goal and, eventually, an end
+        project.md                    status, health, key, dates, goal, milestones, risks
+        tasks.md                      one line per task
+        decisions.md
+        knowledge-map.md              index of workstreams and reference files
+        sources/                      registry.md, state.md, pulled/ (for /marty-reconcile)
+        workstreams/                  one narrative file per workstream, read on demand
+        meetings/                     meeting notes (+ raw transcripts in transcripts/)
+        operating-mode.md  artifacts/  reports/  stakeholders/  evidence/  config/  ideas/  _archive/
+      _archive/                       closed projects
+  _archive/                           workspaces [client] has left
+```
+
+A new project starts with `project.md`, `tasks.md`, `decisions.md`, `knowledge-map.md`, and `sources/`. Everything from `workstreams/` down appears when it's needed (see `core/templates/workspaces/{workspace}/projects/{project}/_README.md`).
+
+[client]'s own additions live in `me/` too, so `git pull` never touches them: their skills in `me/skills/` (registered in `me/skills/SKILLS.md`), and template overrides in `me/templates/`, at the same paths as `core/templates/` (`tools/scaffold.py` uses an override when one exists).
+
+## Workspaces
+
+A workspace is an ongoing area of [client]'s life that holds projects and has no end date: their employer, a client, their own business, or "personal". Most people have one. Add another when work genuinely separates: a second client, a side business, a board seat.
+
+- **One workspace:** Marty never asks which one. Commands and the task tool default to it.
+- **Several:** each one is a boundary. Never use one workspace's people, notes, or tasks in output meant for another (a report, a draft, meeting prep). The session brief and the week plan cover all of them because they're for [client] alone.
+- **People belong to a workspace** (`workspaces/<ws>/people/`). Someone [client] works with in two workspaces gets a profile in each, so nothing crosses the boundary. `me/people/` is for someone tied to no single workspace (a mentor, a former manager).
+- **Leaving a workspace** (a new job, a finished client) archives it: `/marty-close-project` each live project, then move the folder to `workspaces/_archive/<ws>/`. Lasting lessons are promoted to `me/` first.
+
+## Projects
+
+A project is work with a goal: a launch, a hire, a migration, a book. Create one with `/marty-new-project {name}`. It's active immediately, with defaults for everything (owner [client], health on track, no target date). The goal is one sentence, and even that can wait: `/marty-review` asks once for a missing goal or success criteria, at most once a month per project.
+
+**Header fields** (top of `project.md`, `- key: value` lines the task tool reads):
+
+| Field | Values | Default |
+|-------|--------|---------|
+| `status` | active · paused · done | active |
+| `health` | on track · at risk · off track | on track |
+| `owner` | me, or a name | me |
+| `key` | 1–10 capitals or digits, starting with a letter, unique across all workspaces (archived ones included): the task-ID prefix | picked by `scaffold.py` (same rule as `tasks.py key "{Name}"`) |
+| `started` | date | creation day |
+| `target` | date or none | none |
+
+Session start loads every `active` project, or with more than three, only the ones in play (`core/session-start.md`). `paused` projects keep their files; the brief names them on one `paused:` line and lists none of their tasks until resumed.
+
+**Milestones** live in the `project.md` table (`M1`, `M2`… with target date and status `planned | in progress | done | dropped`). Tasks link to them with `ms:M2`. `/marty-roadmap` maintains them; the brief flags the next one and any that are late.
+
+**Health** is [client]'s call, proposed by Marty: at the weekly review, or when overdue tasks, a late milestone, or a blocker say the label is wrong.
+
+**The coaching check** (kill criteria and payoff, at the bottom of `project.md`) is optional. Marty offers it when the project starts and again when it drifts, and runs it with `commitment-framing` when [client] says yes.
+
+## Workstreams
+
+Big projects have parallel strands of work: "pricing", "the vendor migration", "hiring the lead". Each gets a file in `workstreams/` (from `core/templates/workspaces/{workspace}/projects/{project}/workstreams/{workstream}.md`): a current-state paragraph at the top, then a dated log. The project's `knowledge-map.md` indexes them with trigger words. Session start reads only the index, and a workstream file is read when the conversation enters it.
+
+Tasks for a workstream carry `ws:<file-name>`. Decisions stay in `decisions.md`, with the workstream log pointing to them. Meetings stay in `meetings/`, with the log linking them. A workstream closes when its work is done: its file moves to `_archive/workstreams/` and its knowledge-map row moves to the **Closed** table with a one-line outcome.
+
+Small projects don't need workstreams. Tasks, decisions, and meeting notes are enough.
+
+## Threads vs projects
+
+`open-threads.md` (in `me/` and each workspace) holds ongoing topics that aren't projects: a career question, a relationship being worked on, a reorg. When a thread acquires a goal, success criteria, and an arc, it graduates: `/marty-new-project`, then a pointer from the thread to the project and the thread closes.
+
+## Meetings
+
+`/marty-process-transcript` turns a meeting into a note, `meetings/{type}-{label}-{date}.md`, in the project it belongs to, or in the workspace's `meetings/` when it spans projects (a 1:1 with a manager). It saves the raw transcript beside the note in `meetings/transcripts/` (same base name), captures every action as a task with `src:` pointing at the note, logs decisions, and updates workstreams (or, for a workspace meeting, threads) and people. A meeting is an event, never a workstream or thread of its own. A conversation with another Claude session counts as one: a note in `meetings/agent-{topic}-{date}.md` (what was asked, what came back, what was decided), with tasks and decisions captured the usual way.
+
+## Sources and evidence
+
+- `sources/registry.md`: everything outside the project folder that it draws context from.
+  - **Connected apps** (a Slack channel, a Notion page, a Google Doc, a repo, a tracker), reached through Claude Code's connectors: `/marty-reconcile` pulls them, snapshots to `sources/pulled/`, and proposes task and decision updates. Session start flags sources more than 48 hours stale.
+  - **Local folders** (`type: folder`): any directory on this machine (an app's code, a data dump, a research folder), with `what` (what's in it) and `use-when` (the topics that should send Marty there). They stay where they are; nothing is copied. When the conversation touches a folder's `use-when` topics, Marty runs `python3 tools/sources.py peek <name>` (README, layout, newest files) and then reads only what bears on the question. With `watch: yes`, `/marty-reconcile` also reports new and changed files (`sources.py changes`). Register with `/marty-sources`.
+  - Claude Code asks before reading outside the Marty folder. `/marty-sources check` lists registered folders it can't read yet, with the `additionalDirectories` setting that lets it, applied only with [client]'s OK.
+- `evidence/`: heavy external documents copied into the project (strategy decks, contracts, exports), with a `README.md` manifest. Session start reads the manifest only; a document is read when [client] asks or agrees. Copy a document in when it's a fixed reference; register a folder instead when the material is large or keeps changing.
+- A workstream's `knowledge-map.md` row can point straight at a registered folder (or a file inside one) in its **Read first** / **Also check** columns, when that folder is the material for that workstream.
+- Workspace-wide sources (DMs, calendar, folders shared across projects) live in the workspace's `sources.md`.
+
+## Weeks and reports
+
+- **One week file per person, not per workspace**, because capacity is [client]'s, however many workspaces there are. `/marty-plan` writes `me/weeks/<YYYY>-W<ww>.md` (from `core/templates/me/weeks/{YYYY}-W{ww}.md`): the week's focus and priorities, with one section per workspace when there are several and one cap of 3–5 priorities across all of them. `/marty-review` adds the review: done against plan, what slipped, health, the pattern, next week's adjustment.
+- **Weekends.** On Saturday or Sunday, `/marty-plan` plans the coming week. `/marty-review` reviews the most recent week that has a plan and no review yet, so a Monday-morning review of last week works.
+- `/marty-report` reads only its own workspace's section of the week file, and saves each report to the project's (or workspace's) `reports/` folder, so the next one knows what was already said.
+
+## Lifecycle
+
+1. **Active**: created by `/marty-new-project`; in the brief; tasks flowing.
+2. **Paused**: `status: paused`. Named on the brief's `paused:` line only, files intact. Resume by setting `active`.
+3. **Done**: `/marty-close-project` runs the close-out below and moves the folder to `projects/_archive/<p>/`.
+
+## Close-out
+
+When a project ends (delivered, killed, or abandoned), `/marty-close-project` runs this protocol:
+
+1. **Reflect.** What happened against the goal, success criteria, and milestones? Confirm the framing with [client].
+2. **Open tasks.** Each one is done, dropped with a reason, or moved to where it now belongs (`tasks.py move`). Nothing open is archived.
+3. **Behavioural learnings.** Patterns from the project (what slipped, what [client] did well, decisions under pressure) go to `me/me.md`, dated and referencing the project.
+4. **Promote decisions** with lasting relevance to the workspace's `decisions.md` (or `me/decisions.md` for career-level ones).
+5. **Promote threads** that outlive the project to the workspace's `open-threads.md`.
+6. **Promote people.** Anyone in `stakeholders/` who's now an ongoing relationship moves to the workspace's `people/`.
+7. **Archive.** Set `status: done`, then move the folder to `workspaces/<ws>/projects/_archive/<p>/`.
+8. **Confirm** what was promoted, moved, and archived.
