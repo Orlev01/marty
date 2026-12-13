@@ -1,44 +1,37 @@
 # Templates
 
-These are blank forms, not your data. When you onboard, or create a workspace, project, person, week, or workstream, `tools/scaffold.py` copies the matching form from here and fills in the names.
+These are blank forms, not your data. When you onboard, or create a workspace, project, person, week, or workstream, `tools/scaffold.py` copies the matching form from here and fills in the names. They live in `tools/` because only the scripts there use them.
 
-**Your real files are not here.** They're in `me/` and `workspaces/`, at the top of your Marty folder, on your own computer. Git never commits those two folders, so GitHub never shows them. This folder is laid out like them, so you can see where each form lands.
+**Your real files are not here.** They're in `me/` and `workspaces/`, at the top of your Marty folder, on your own computer. Git never commits those two folders, so GitHub never shows them. Each form here is named for what it creates, and the arrows below show where its copy lands.
 
-**Why some entries are files and some are folders:** lists are files (tasks, decisions, open threads and sources each sit in one file, next to the profile, `workspace.md` or `project.md`); things that each need their own page (people, projects, meetings, workstreams) get a folder with one file per item. A project's `sources/` is a folder because `/marty-reconcile` also keeps snapshots there.
+**Why some entries are files and some are folders:** lists are files (tasks, decisions, open threads and sources each sit in one file, next to `workspace.md` or `project.md`); things that each need their own page (people, projects, meetings, workstreams) get a folder with one file per item. A project's `sources/` is a folder because `/marty-reconcile` also keeps snapshots there.
 
-Files named `_README.md` are notes about a template and are never copied.
+Files named `_README.md` are notes about a form and are never copied.
 
 ```
-tools/templates/                     ->  your data (on your computer only)
-  me/                                ->  me/
+tools/templates/                ->  what each form becomes (on your computer only)
+  profile/                      ->  me/
     settings.md  values.md  north-star.md  me.md  decisions.md  open-threads.md  ideas/
-    weeks/
-      {YYYY}-W{ww}.md                ->  me/weeks/2026-W51.md
-  workspaces/
-    {workspace}/                     ->  workspaces/acme/
-      workspace.md  tasks.md  decisions.md  open-threads.md  sources.md
-      people/
-        index.md
-        {firstname-lastname}.md      ->  workspaces/acme/people/dana-reyes.md
-      projects/
-        {project}/                   ->  workspaces/acme/projects/website-refresh/
-          project.md  tasks.md  decisions.md  knowledge-map.md
-          sources/
-          workstreams/
-            {workstream}.md          ->  workspaces/acme/projects/website-refresh/workstreams/pricing.md
-          config/_README.md              the formats for optional command extensions (never copied)
+    weeks/week.md               ->  me/weeks/2026-W51.md
+  workspace/                    ->  workspaces/acme/
+    workspace.md  tasks.md  decisions.md  open-threads.md  sources.md  people/index.md
+    people/person.md            ->  workspaces/acme/people/dana-reyes.md
+    project/                    ->  workspaces/acme/projects/website-refresh/
+      project.md  tasks.md  decisions.md  knowledge-map.md  sources/
+      workstreams/workstream.md ->  workspaces/acme/projects/website-refresh/workstreams/pricing.md
+      config/_README.md             the formats for optional command extensions (never copied)
 ```
 
-A name in `{braces}` is one item of many: a workspace, a project, a person, a week, a workstream. It's created by its own command, not copied along with its parent. A project gets a `config/` folder only when it needs a command extension.
+The project form sits inside the workspace form, as your projects sit inside a workspace. A project, a person, a week and a workstream are each made by their own command, never copied along with the form they sit in, so a new workspace starts with no projects and no people. A project gets a `config/` folder only when it needs a command extension.
 
-| What | Created by |
-|------|-----------|
-| `me/` | `/marty-onboard` (first run) |
-| a workspace | `/marty-new-workspace` or `/marty-onboard` |
-| a project | `/marty-new-project` or `/marty-onboard` |
-| a person | `/marty-onboard`, `/marty-process-transcript`, `/marty-new-workspace`, or `python3 tools/scaffold.py person` (`me` in place of the workspace for someone you know across workspaces) |
-| a week | `/marty-plan`, `/marty-review` |
-| a workstream | whichever command opens one (`python3 tools/scaffold.py workstream`) |
+| Form | Becomes | Created by |
+|------|---------|-----------|
+| `profile/` | `me/` | `/marty-onboard` (first run) |
+| `workspace/` | a workspace | `/marty-new-workspace` or `/marty-onboard` |
+| `workspace/project/` | a project | `/marty-new-project` or `/marty-onboard` |
+| `workspace/people/person.md` | a person | `/marty-onboard`, `/marty-process-transcript`, `/marty-new-workspace`, or `python3 tools/scaffold.py person` (`me` in place of the workspace for someone you know across workspaces) |
+| `profile/weeks/week.md` | a week | `/marty-plan`, `/marty-review` |
+| `workspace/project/workstreams/workstream.md` | a workstream | whichever command opens one (`python3 tools/scaffold.py workstream`) |
 
 **Placeholders** the commands fill in:
 - `{Name}`: the human name
@@ -47,8 +40,19 @@ A name in `{braces}` is one item of many: a workspace, a project, a person, a we
 - `{Workspace}`: the workspace's name
 - `{kind}`: the workspace kind
 - `{date}`: today
-- `{YYYY}`, `{ww}`: the ISO year and week
+- `{YYYY}`, `{ww}`, `{monday}`, `{sunday}`: the ISO year and week, and its first and last day
 
 Any other text in `{curly braces}` is a setup prompt: leave it until there's a real answer. The `name: [client]` line in `me/settings.md` is filled in at onboarding; everywhere else, `[client]` is how Marty's own instructions refer to you.
 
-**Changing a template.** Don't edit these files to change how your things start: they're product files, so an edit can make a later `git pull` stop. Copy the file to the same path under `me/templates/` (for example `me/templates/workspaces/{workspace}/projects/{project}/project.md`) and edit the copy; `scaffold.py` uses your copy when one exists. To change one existing project, edit that project.
+**Changing a form.** Don't edit these files to change how your things start: they're product files, so an edit can make a later `git pull` stop. Copy the file to the same path under `me/templates/` (for example `me/templates/workspace/project/project.md`) and edit the copy; `scaffold.py` uses your copy when one exists. To change one existing project, edit that project.
+
+**Copies under the old names.** Before 14 December 2026 the forms were named like your folders. `scaffold.py` skips any copy in `me/templates/` that still uses those names, and lists it each time it runs. Move each file, not its folder (moving `workspaces/{workspace}/` whole would carry `projects/{project}/` along under its old name), then delete the emptied old folders:
+
+| Old path in `me/templates/` | New path in `me/templates/` |
+|---|---|
+| `me/<path>` | `profile/<path>` |
+| `me/weeks/{YYYY}-W{ww}.md` | `profile/weeks/week.md` |
+| `workspaces/{workspace}/<path>` | `workspace/<path>` |
+| `workspaces/{workspace}/people/{firstname-lastname}.md` | `workspace/people/person.md` |
+| `workspaces/{workspace}/projects/{project}/<path>`, or `project/<path>` | `workspace/project/<path>` |
+| `workspaces/{workspace}/projects/{project}/workstreams/{workstream}.md` | `workspace/project/workstreams/workstream.md` |

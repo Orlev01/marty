@@ -122,7 +122,9 @@ TEMPLATE_ROOTS = ("tools/templates", "core/templates")
 
 
 def template(repo: Path, *candidates: str) -> Path:
-    """A template file (mirrored tree first, then the earlier flat layout)."""
+    """The first candidate that exists. The forms are named by kind now (workspace/project/...);
+    earlier checkouts mirrored the data tree (workspaces/{workspace}/...) or were flat (project/...),
+    and a checkout that hasn't pulled yet still has those."""
     for root in TEMPLATE_ROOTS:
         for c in candidates:
             p = repo / root / c
@@ -422,7 +424,8 @@ def migrate_project(repo: Path, pdir: Path, plan: Plan, status: str, key: str, t
     if (pdir / "transcripts").is_dir():
         plan.move(pdir / "transcripts", pdir / "meetings" / "transcripts")
     if not (pdir / "tasks.md").exists():
-        tmpl = read_text(template(repo, "workspaces/{workspace}/projects/{project}/tasks.md", "project/tasks.md"))
+        tmpl = read_text(template(repo, "workspace/project/tasks.md", "workspaces/{workspace}/projects/{project}/tasks.md",
+                                  "project/tasks.md"))
         first = read_text(project).splitlines()[:1] if project.exists() else []
         name = re.sub(r"^# (?:Mission|Project):\s*", "", first[0]) if first else pdir.name
         plan.write(pdir / "tasks.md", tmpl.replace("{Name}", name).replace("{KEY}", key), "create")
@@ -587,7 +590,7 @@ def post_pull(repo: Path, plan: Plan, ws_name: str | None, kind: str):
                 (repo / dest).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(str(src), str(repo / dest))
     if not (repo / "me" / "settings.md").exists() or not done_before:
-        plan.say("create the rest of me/ from tools/templates/me/")
+        plan.say("create the rest of me/ from the blank forms in tools/templates/")
         if plan.apply:
             scaffolded(scaffold.cmd_me, argparse.Namespace(name=None))
     if old_cfg:
@@ -628,7 +631,7 @@ def post_pull(repo: Path, plan: Plan, ws_name: str | None, kind: str):
         for p in data["people"]:
             dest = wdir / "people" / p.name
             if p.name == "index.md" and dest.exists() and plan.apply:
-                tmpl_index = read_text(template(repo, "workspaces/{workspace}/people/index.md", "workspace/people/index.md"))
+                tmpl_index = read_text(template(repo, "workspace/people/index.md", "workspaces/{workspace}/people/index.md"))
                 if read_text(dest).strip() == tmpl_index.replace("{Name}", ws_name).strip():
                     dest.unlink()
             plan.move(p, dest)
@@ -636,7 +639,7 @@ def post_pull(repo: Path, plan: Plan, ws_name: str | None, kind: str):
             ws_sources = wdir / "sources.md"
             untouched = False
             if ws_sources.exists():
-                fresh = read_text(template(repo, "workspaces/{workspace}/sources.md", "workspace/sources.md"))
+                fresh = read_text(template(repo, "workspace/sources.md", "workspaces/{workspace}/sources.md"))
                 untouched = read_text(ws_sources).strip() == fresh.replace("{Name}", ws_name).strip()
             if ws_sources.exists() and not created_now and not untouched:
                 plan.note(f"kept workspaces/{ws}/sources.md as it is; your old sources.md is in "
@@ -871,15 +874,19 @@ def self_test() -> int:
         rc, out = run("--repo", str(r2), "--apply")
         check("no --workspace: stops before anything moves", (rc, "Give a workspace" in out, (r2 / "me").exists()), (1, True, False))
 
-        v = tmp / "versions"  # templates in core/ (the first workspaces release) or tools/ (now)
+        v = tmp / "versions"  # templates in core/ (the first workspaces release) or tools/, mirrored or named by kind
         w(v / "core" / "tasks.md", "# Tasks\n")
         w(v / "core" / "templates" / "workspaces" / "{workspace}" / "sources.md", "core copy\n")
-        before_move = (on_new_version(v), read_text(template(v, "workspaces/{workspace}/sources.md")))
-        w(v / "tools" / "templates" / "workspaces" / "{workspace}" / "sources.md", "tools copy\n")
+        cands = ("workspace/sources.md", "workspaces/{workspace}/sources.md")
+        before_move = (on_new_version(v), read_text(template(v, *cands)))
+        w(v / "tools" / "templates" / "workspaces" / "{workspace}" / "sources.md", "tools mirrored copy\n")
+        mirrored = read_text(template(v, *cands))
+        w(v / "tools" / "templates" / "workspace" / "sources.md", "tools copy\n")
         check("the new version is found with templates in core/ (first release) or tools/ (now)",
               (before_move[0], on_new_version(v), on_new_version(tmp)), (True, True, False))
-        check("templates come from tools/templates/, or core/templates/ in a checkout from before the move",
-              (before_move[1], read_text(template(v, "workspaces/{workspace}/sources.md"))), ("core copy\n", "tools copy\n"))
+        check("templates come from tools/templates/ in either layout, or core/templates/ before the move",
+              (before_move[1], mirrored, read_text(template(v, *cands))),
+              ("core copy\n", "tools mirrored copy\n", "tools copy\n"))
 
         if shutil.which("git"):
             g = tmp / "g"

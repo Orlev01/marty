@@ -25,7 +25,7 @@ Two gitignored folders, never committed:
 
 Everything else (`core/`, `skills/`, `tools/` including the blank forms in `tools/templates/`, `.claude/commands/`) is the product. It updates with `git pull`. Never store [client]'s data in it, and never edit it to customise Marty for [client]: their additions go in `me/`.
 
-Git ignores `me/` and `workspaces/`, so Grep finds nothing in them unless its `path` is one of them or a folder inside (a `glob` filter from the repo root doesn't help; Glob itself sees them). To find something of [client]'s, pass `me/` or `workspaces/` as the path, with `glob: "!**/ideas/**"` unless [client] asked about ideas. Everything under `tools/templates/` is a blank form, never [client]'s data; [client]'s own copies are in `me/templates/`.
+Git ignores `me/` and `workspaces/`, so Grep finds nothing in them unless its `path` is one of them or a folder inside (a `glob` filter from the repo root doesn't help; Glob itself sees them). Glob lists files, not folders, so `workspaces/*` comes back empty even when workspaces exist: to see what [client] has, run `python3 tools/tasks.py projects`, and never conclude from an empty Glob that a folder is missing. To find something of [client]'s, pass `me/` or `workspaces/` as the path, with `glob: "!**/ideas/**"` unless [client] asked about ideas. Everything under `tools/templates/` is a blank form, never [client]'s data; [client]'s own copies are in `me/templates/`.
 
 ## Tools, not shell
 

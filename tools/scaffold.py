@@ -15,9 +15,11 @@ me/weeks/ (one per person, with a section per workspace under Plan and Review),
 or prints the existing one; an old workspace argument (`week acme`) is accepted
 and ignored. Everything else refuses (exit 1) when the destination exists.
 
-Templates come from tools/templates/, beside this script. A file at the same
-path under me/templates/ wins over it, and extra files there are copied too, so
-you can customise without editing tracked files. Placeholders: {Name} {slug} {KEY} {Workspace}
+Templates come from tools/templates/, beside this script, one form per thing it
+creates: profile/ (me/), workspace/ with project/ inside, and person.md,
+week.md, workstream.md. A file at the same path under me/templates/ wins over
+it, and extra files there are copied too, so you can customise without editing
+tracked files. Placeholders: {Name} {slug} {KEY} {Workspace}
 {workspace} {kind} {date} {YYYY} {ww} {monday} {sunday} {firstname}
 {firstname-lastname} {person-cmd}; [client] becomes the name in me/settings.md
 once it's set. Prints every path it creates. Self-test:
@@ -38,8 +40,16 @@ import tasks  # noqa: E402  (shared repo discovery, keys, dates)
 
 REPO = tasks.REPO
 
-WS = ("workspaces", "{workspace}")
-PROJ = WS + ("projects", "{project}")
+# The blank forms in tools/templates/, named for what they create. The project form sits inside the
+# workspace form; a person, a week, and a workstream are single files inside their parent's form.
+ME = ("profile",)
+WS = ("workspace",)
+PROJ = WS + ("project",)
+WEEK = ME + ("weeks", "week.md")
+PERSON = WS + ("people", "person.md")
+WORKSTREAM = PROJ + ("workstreams", "workstream.md")
+PER_ITEM = (PROJ, WEEK, PERSON, WORKSTREAM)  # each made by its own command, never copied with its parent
+OLD_OVERRIDES = ("me", "workspaces", "project")  # me/templates/ folders named for earlier template layouts
 EACH_WS_RE = re.compile(r"^<!-- one section per workspace -->[ \t]*\n(.*?)^<!-- end -->[ \t]*\n?", re.M | re.S)
 
 
@@ -53,21 +63,26 @@ def templates_root() -> Path:
 
 
 def tmpl(*parts: str) -> Path:
-    """tools/templates mirrors the real tree: me/, and workspaces/{workspace}/ with its people/
-    and projects/{project}/ inside. Names in {braces} are per-item templates. A file at the same
-    path under me/templates/ wins."""
+    """One form file, like PERSON. A file at the same path under me/templates/ wins. Missing from
+    both refuses by name, before the caller creates anything."""
     own = REPO.joinpath("me", "templates", *parts)
-    return own if own.is_file() else templates_root().joinpath(*parts)
+    if own.is_file():
+        return own
+    src = templates_root().joinpath(*parts)
+    if not src.is_file():
+        raise Refuse(f"no template at {rel(src)} (is this checkout complete? `git status` shows what's missing)")
+    return src
 
 
 def template_files(*parts: str) -> dict:
     """{relative path: source} for a template folder: tools/templates/ first, then me/templates/
-    (which overrides a file at the same path and may add files of its own)."""
+    (which overrides a file at the same path and may add files of its own). Hidden files, like the
+    .DS_Store Finder leaves, are never forms."""
     out = {}
     for root in (templates_root().joinpath(*parts), REPO.joinpath("me", "templates", *parts)):
         if root.is_dir():
             for p in sorted(root.rglob("*")):
-                if p.is_file():
+                if p.is_file() and not any(q.startswith(".") for q in p.relative_to(root).parts):
                     out[p.relative_to(root)] = p
     return out
 
@@ -101,17 +116,45 @@ def fill(text: str, values: dict, client: str | None = None) -> str:
     return re.sub("|".join(alts), lambda m: client if m.group(0) == "[client]" else values[m.group(1)], text)
 
 
+def per_item(parts: tuple, rel_path: Path) -> bool:
+    """True when rel_path, inside the form at parts, is another form that its own command creates:
+    the project form inside the workspace form, or a person, a week, or a workstream. A name in
+    {braces} counts too: the earlier layout named its per-item forms that way, and a copy left
+    under such a name must not land in every new workspace or project."""
+    full = tuple(parts) + rel_path.parts
+    return (any("{" in part for part in rel_path.parts)
+            or any(len(f) > len(parts) and full[:len(f)] == f for f in PER_ITEM))
+
+
+def old_overrides() -> list:
+    """Copies of forms that scaffold.py no longer reads: folders in me/templates/ named for an earlier
+    layout that still hold files, anything else there named in {braces} (the earlier names of the
+    single-file forms), and files of yours that git left in tools/templates/ under the earlier names."""
+    own = REPO / "me" / "templates"
+
+    def holds_files(d: Path) -> bool:
+        return d.is_dir() and any(p.is_file() and not p.name.startswith(".") for p in d.rglob("*"))
+    old = [n for n in OLD_OVERRIDES if holds_files(own / n)]
+    out = [f"me/templates/{n}/" for n in old]
+    for p in sorted(own.rglob("*{*")) if own.is_dir() else []:
+        r = p.relative_to(own)
+        if r.parts[0] not in old and not any("{" in q for q in r.parts[:-1]) and (p.is_file() or holds_files(p)):
+            out.append(f"me/templates/{r.as_posix()}" + ("/" if p.is_dir() else ""))
+    out += [f"tools/templates/{n}/" for n in ("me", "workspaces") if holds_files(REPO / "tools" / "templates" / n)]
+    return out
+
+
 def copy_tree(parts: tuple, dest: Path, values: dict, client: str | None = None,
               skip=("_README.md", ".gitkeep")) -> list:
-    """Copy the template's shared files. Per-item templates (any path part in {braces}, like
-    projects/{project}/ or people/{firstname-lastname}.md) are left for their own commands, and a
-    folder is only created when a file lands in it."""
+    """Copy a form's shared files. The forms inside it that have their own commands (PER_ITEM) are
+    left for those commands, and a folder is only created when a file lands in it."""
     base = templates_root().joinpath(*parts)  # a missing or partial copy refuses instead of creating nothing
-    if not any(p.is_file() and p.name not in skip and "{" not in p.relative_to(base).as_posix() for p in base.rglob("*")):
+    if not any(p.is_file() and p.name not in skip and not p.name.startswith(".") and not per_item(parts, p.relative_to(base))
+               for p in base.rglob("*")):
         raise Refuse(f"no templates at {rel(base)}/ (is this checkout complete?)")
     created = []
     for rel_path, src in sorted(template_files(*parts).items()):
-        if src.name in skip or any("{" in part for part in rel_path.parts):
+        if src.name in skip or per_item(parts, rel_path):
             continue
         target = dest / rel_path
         if target.exists() or target.is_symlink():  # never write through a (dangling) link
@@ -166,7 +209,7 @@ def ws_name(slug: str) -> str:
 
 def cmd_me(a) -> list:
     dest = REPO / "me"
-    created = copy_tree(("me",), dest, {"date": tasks.today().isoformat()}, client_name(a.name))
+    created = copy_tree(ME, dest, {"date": tasks.today().isoformat()}, client_name(a.name))
     (dest / "people").mkdir(parents=True, exist_ok=True)
     settings = dest / "settings.md"
     if a.name and settings.exists():
@@ -243,9 +286,7 @@ def cmd_week(a) -> list:
     if dest.exists():
         print(f"exists: {rel(dest)}")
         return []
-    src = tmpl("me", "weeks", "{YYYY}-W{ww}.md")
-    if not src.is_file():
-        raise Refuse(f"no week template at {rel(src)}")
+    src = tmpl(*WEEK)
     monday = d - dt.timedelta(days=d.weekday())
     text = fill(src.read_text(encoding="utf-8"),
                 {"YYYY": str(y), "ww": f"{w:02d}", "date": d.isoformat(), "monday": monday.isoformat(),
@@ -273,7 +314,7 @@ def cmd_workstream(a) -> list:
     if dest.exists():
         raise Refuse(f"{rel(dest)} already exists")
     name = a.name or slug.replace("-", " ").title()
-    text = tmpl(*PROJ, "workstreams", "{workstream}.md").read_text(encoding="utf-8")
+    text = tmpl(*WORKSTREAM).read_text(encoding="utf-8")
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(fill(text, {"Name": name, "slug": slug, "date": tasks.today().isoformat()}, client_name()),
                     encoding="utf-8")
@@ -309,7 +350,7 @@ def cmd_person(a) -> list:
     values = {"Name": name, "slug": slug, "firstname-lastname": slug, "firstname": slug.split("-")[0],
               "workspace": ws, "Workspace": "me" if me_person else ws_name(ws), "date": tasks.today().isoformat(),
               "person-cmd": f"python3 tools/tasks.py person {slug}" + ("" if me_person else f" --workspace {ws}")}
-    text = tmpl(*WS, "people", "{firstname-lastname}.md").read_text(encoding="utf-8")
+    text = tmpl(*PERSON).read_text(encoding="utf-8")
     dest.parent.mkdir(parents=True, exist_ok=True)
     body = fill(text, values, client_name())
     body = re.sub(r"\A(# [^\n]*\n)\n> .*?\n\n", r"\1\n", body, count=1, flags=re.S)  # drop the how-to note
@@ -366,6 +407,12 @@ def main(argv=None) -> int:
     if not getattr(a, "fn", None):
         ap.print_help()
         return 0
+    old = old_overrides()
+    if old:
+        print(f"note: scaffold.py no longer reads your forms in {', '.join(old)}: the forms are now named "
+              "profile/, workspace/, and workspace/project/, with people/person.md, weeks/week.md, and "
+              "workstreams/workstream.md. Move yours to the matching names under me/templates/ "
+              "(tools/templates/README.md).", file=sys.stderr)
     try:
         for path in a.fn(a):
             print(f"created: {rel(path)}")
@@ -422,6 +469,10 @@ def self_test() -> int:
         check("workspace key + kind", ("- key: ACM " in wtext or "- key: ACM\n" in wtext, "- kind: company" in wtext), (True, True))
         check("workspace no leftover placeholders", re.findall(r"\{(?:Name|KEY|kind|slug)\}|\[client\]", "".join(
             p.read_text() for p in (tmp / "workspaces" / "acme-corp").rglob("*.md"))), [])
+        acme = tmp / "workspaces" / "acme-corp"
+        check("workspace copies people/index.md but not the project or person forms inside it",
+              ((acme / "people" / "index.md").exists(), (acme / "project").exists(), (acme / "projects").exists(),
+               (acme / "people" / "person.md").exists()), (True, False, False, False))
         rc, out = run("workspace", "acme-corp")
         check("workspace refuses overwrite", rc, 1)
 
@@ -434,6 +485,7 @@ def self_test() -> int:
         check("project key WEB", "- key: WEB " in ptext or "- key: WEB\n" in ptext, True)
         check("project skips _README", (pdir / "_README.md").exists(), False)
         check("project pulled dir", (pdir / "sources" / "pulled").is_dir(), True)
+        check("project leaves the workstream form for its own command", (pdir / "workstreams").exists(), False)
         rc, out = run("project", "acme-corp", "website-redo", "--name", "Website Redo")
         check("second key avoids WEB", "- key: WR" in (tmp / "workspaces" / "acme-corp" / "projects" / "website-redo" / "project.md").read_text(), True)
         rc, out = run("project", "acme-corp", "x", "--key", "WEB")
@@ -489,17 +541,64 @@ def self_test() -> int:
         check("first-name-only refused", rc, 1)
         rc, out = run("person", "me", "sam-ortiz", "--name", "Sam Ortiz", "--role", "mentor")
         check("cross-workspace person", (tmp / "me" / "people" / "sam-ortiz.md").exists(), True)
+        form = tmp / "tools" / "templates" / "workspace" / "people" / "person.md"
+        form.rename(tmp / "person-moved.md")
+        rc, out = run("person", "acme-corp", "lee-park", "--name", "Lee Park")
+        check("a missing form refuses by name and creates nothing",
+              (rc, "no template at tools/templates/workspace/people/person.md" in out,
+               (tmp / "workspaces" / "acme-corp" / "people" / "lee-park.md").exists()), (1, True, False))
+        (tmp / "person-moved.md").rename(form)
 
-        own = tmp / "me" / "templates" / "workspaces" / "{workspace}"
-        (own / "projects" / "{project}").mkdir(parents=True)
+        own = tmp / "me" / "templates" / "workspace"
+        (own / "project").mkdir(parents=True)
         (own / "workspace.md").write_text("# Workspace: {Name}\n\n- key: {KEY}\n\nMy own layout.\n")
-        (own / "projects" / "{project}" / "risks.md").write_text("# Risks — {Name}\n")
+        (own / "project" / "risks.md").write_text("# Risks — {Name}\n")
         run("workspace", "beta", "--name", "Beta")
         run("project", "beta", "launch", "--name", "Launch")
         check("me/templates overrides a template file", "My own layout." in (tmp / "workspaces" / "beta" / "workspace.md").read_text(), True)
         check("me/templates can add a file", (tmp / "workspaces" / "beta" / "projects" / "launch" / "risks.md").read_text(),
               "# Risks — Launch\n")
         check("tools/templates still fill the rest", (tmp / "workspaces" / "beta" / "tasks.md").exists(), True)
+        check("an own file in the project form stays out of the workspace",
+              (tmp / "workspaces" / "beta" / "project").exists(), False)
+        rc, out = run("week")
+        check("no note while me/templates/ uses the current names", "no longer reads" in out, False)
+        (tmp / "me" / "templates" / "workspaces" / "{workspace}").mkdir(parents=True)
+        rc, out = run("week")
+        check("an emptied old folder gets no note (what moving its forms out leaves)", "no longer reads" in out, False)
+        (tmp / "me" / "templates" / "workspaces" / "{workspace}" / "tasks.md").write_text("# Tasks\n")
+        out_buf, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err):
+            rc = main(["week"])
+        check("forms under an old me/templates/ name get a note, on stderr so stdout stays paths",
+              (rc, "no longer reads your forms in me/templates/workspaces/" in err.getvalue(),
+               "no longer reads" in out_buf.getvalue()), (0, True, False))
+        shutil.rmtree(tmp / "me" / "templates" / "workspaces")
+        left = own / "people" / "{firstname-lastname}.md"
+        left.parent.mkdir(parents=True, exist_ok=True)
+        left.write_text("# {Name}\n")
+        (own / "projects" / "{project}").mkdir(parents=True)
+        (own / "projects" / "{project}" / "project.md").write_text("# Project: {Name}\n\n- key: {KEY}\n")
+        rc, out = run("workspace", "zeta", "--name", "Zeta")
+        zeta = tmp / "workspaces" / "zeta"
+        check("a form left under its old {name} is never copied with its parent, and the note names it",
+              (rc, (zeta / "people" / "{firstname-lastname}.md").exists(), (zeta / "projects").exists(),
+               "me/templates/workspace/people/{firstname-lastname}.md" in out, "me/templates/workspace/projects/{project}/" in out),
+              (0, False, False, True, True))
+        left.unlink()
+        shutil.rmtree(own / "projects")
+        stray = tmp / "tools" / "templates" / "workspaces" / "{workspace}" / "projects" / "{project}" / "risks.md"
+        stray.parent.mkdir(parents=True)
+        stray.write_text("# Risks\n")
+        rc, out = run("week")
+        check("a file of yours git left in tools/templates/ under an old name gets a note", "tools/templates/workspaces/" in out, True)
+        shutil.rmtree(tmp / "tools" / "templates" / "workspaces")
+        (tmp / "tools" / "templates" / "workspace" / ".DS_Store").write_bytes(b"\x00\x00\x00\x01Bud1\x00\xff\xfe")
+        rc, out = run("workspace", "eta", "--name", "Eta")
+        check("a Finder .DS_Store in a form is skipped, not a crash",
+              (rc, (tmp / "workspaces" / "eta" / "workspace.md").exists(), (tmp / "workspaces" / "eta" / ".DS_Store").exists()),
+              (0, True, False))
+        (tmp / "tools" / "templates" / "workspace" / ".DS_Store").unlink()
 
         (tmp / "elsewhere").mkdir()
         (tmp / "workspaces" / "gamma").mkdir()
@@ -513,18 +612,18 @@ def self_test() -> int:
             tasks.main(["add", "--to", "website-refresh", "First", "task"])
         check("tasks.py sees the new project", buf.getvalue().split()[3], "WEB-1")
 
-        own_person = tmp / "me" / "templates" / "workspaces" / "{workspace}" / "people" / "{firstname-lastname}.md"
+        own_person = tmp / "me" / "templates" / "workspace" / "people" / "person.md"
         own_person.parent.mkdir(parents=True, exist_ok=True)
         own_person.write_text("# {Name}\n\nMY PERSON LAYOUT\n")
         run("person", "beta", "kai-moss", "--name", "Kai Moss")
         check("me/templates overrides a single-file template (tmpl)",
               "MY PERSON LAYOUT" in (tmp / "workspaces" / "beta" / "people" / "kai-moss.md").read_text(), True)
-        (tmp / "tools" / "templates" / "workspaces").rename(tmp / "tools" / "workspaces-moved")
+        (tmp / "tools" / "templates" / "workspace").rename(tmp / "tools" / "workspace-moved")
         rc, out = run("workspace", "epsilon", "--name", "Epsilon")
         check("partial tools/templates/: refuses and creates nothing",
-              (rc, "no templates at tools/templates/workspaces/{workspace}/" in out, (tmp / "workspaces" / "epsilon").exists()),
+              (rc, "no templates at tools/templates/workspace/" in out, (tmp / "workspaces" / "epsilon").exists()),
               (1, True, False))
-        (tmp / "tools" / "workspaces-moved").rename(tmp / "tools" / "templates" / "workspaces")
+        (tmp / "tools" / "workspace-moved").rename(tmp / "tools" / "templates" / "workspace")
         (tmp / "tools" / "templates").rename(tmp / "tools" / "templates-moved")
         rc, out = run("workstream", "beta/launch", "scope")
         check("no tools/templates/: workstream refuses without leaving a folder",

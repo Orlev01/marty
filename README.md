@@ -31,7 +31,9 @@ marty/
   core/              ← Marty's rulebook: tasks, projects, memory, coaching posture
   skills/            ← coaching and domain skills, loaded on demand
   tools/             ← the task engine, scaffolding, sources, transcript save, memory pass, migration
-    templates/       ← blank forms the commands copy into me/ and workspaces/
+    templates/       ← blank forms scaffold.py copies (so they live with the tools), never your data:
+      profile/                 becomes your me/
+      workspace/               becomes each workspace; the project/ inside it becomes each project
   .claude/commands/  ← the /marty-* slash commands
 
   ── on your computer only (git never commits these, so GitHub doesn't show them) ──
@@ -58,7 +60,7 @@ marty/
 
 **Product vs your data.** Everything outside `me/` and `workspaces/` is the product, and it updates with `git pull`. Everything inside them is yours and git never commits it, so those two folders aren't on GitHub: they appear on your computer when you run `/marty-onboard`. The blank forms they start from are in `tools/templates/`. The full model is in `core/project-structure.md`.
 
-**Files or folders?** Lists are files: a workspace's or project's tasks, decisions, open threads and sources each sit in one file, next to its profile (`workspace.md` or `project.md`). Things that each need their own page (people, projects, meetings, workstreams) get a folder with one file per item. A project's `sources/` is a folder because `/marty-reconcile` also keeps snapshots there.
+**Files or folders?** Lists are files: a workspace's or project's tasks, decisions, open threads and sources each sit in one file, next to its `workspace.md` or `project.md`. Things that each need their own page (people, projects, meetings, workstreams) get a folder with one file per item. A project's `sources/` is a folder because `/marty-reconcile` also keeps snapshots there.
 
 **The words Marty uses**, one meaning each:
 - **Workspace:** an ongoing area with no end date (an employer, a client, your business, personal life). It holds projects, people, and a task list for things that belong to no project.
@@ -229,7 +231,7 @@ It's off until you opt in. `/marty-onboard` walks you through it, or see "Hook s
 Your changes go in `me/`, so updates never fight them:
 - **Settings:** `me/settings.md` (coaching level, weekly rhythm, task defaults, the memory pass).
 - **Your own skills:** `/marty-new-skill` writes them to `me/skills/` and registers them in `me/skills/SKILLS.md`, which Marty reads next to the built-in `SKILLS.md`.
-- **Templates:** to change how new projects, people, or weeks start, copy the file from `tools/templates/` to the same path under `me/templates/` and edit the copy. Marty's scaffolding uses yours first.
+- **Templates:** to change how new projects, people, or weeks start, copy the file from `tools/templates/` to the same path under `me/templates/` (for example `me/templates/workspace/project/project.md`) and edit the copy. `scaffold.py`, which creates new files from the forms, uses yours first.
 - **Your coaching frame:** write `me/analogy.md` to replace the cornerman.
 
 ---
@@ -252,7 +254,7 @@ git stash pop   # re-applies your edit; fix any conflict it reports
 - If you have `me/` and `workspaces/` folders, run `git fetch origin`, then `git reset --hard origin/main`. It updates the product files and leaves your two folders alone. It also discards any edits you made to product files, so copy those somewhere first.
 - If you have `missions/` or `memory/` folders, follow the next paragraph. The migration moves you onto the new history by itself.
 
-**Added your own file under `core/templates/`?** The blank forms now live in `tools/templates/`. Move your file to the same path under `me/templates/`, where Marty looks first and `git pull` never reaches.
+**Added or changed a blank form before 14 December 2026?** The forms now live in `tools/templates/` (until 12 December, `core/templates/`), named for what they create: `profile/` (was `me/`), `workspace/` (was `workspaces/{workspace}/`), and `workspace/project/` (was `workspaces/{workspace}/projects/{project}/`), with `person.md`, `week.md` and `workstream.md` as the single-file forms. Put your version under `me/templates/` at the new path, where Marty looks first and `git pull` never reaches, moving each file rather than its folder (`tools/templates/README.md` lists every old and new path). `scaffold.py` lists any copy it still finds under the old names.
 
 **Coming from an older Marty** (one with `missions/`, `memory/`, and `people/` folders, before workspaces)? A plain `git pull` may refuse, because onboarding used to write your answers into tracked files. Run the migration straight from the new code instead:
 

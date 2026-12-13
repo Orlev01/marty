@@ -36,7 +36,7 @@ marty/
   core/                the operating instructions (the rulebook CLAUDE.md imports)
   skills/              inner/  outer/  knowledge/  _template.md
   tools/               the deterministic helpers (section 12)
-    templates/         the blank forms scaffold.py copies; laid out like me/ and workspaces/
+    templates/         the blank forms scaffold.py copies: profile/ (me/), workspace/ with project/ inside
   .claude/commands/    the /marty-* slash commands
   me/                  [client] across every workspace (gitignored)
     settings.md  values.md  north-star.md  me.md  decisions.md  open-threads.md
@@ -62,7 +62,7 @@ marty/
 - `me/templates/`: overrides at the same paths as `tools/templates/`. `scaffold.py` prefers a file there and also copies extra files it finds there.
 - `me/analogy.md`: replaces the default coaching frame.
 
-**Templates.** Commands create data files by copying from `tools/templates/` through `scaffold.py`, which fills placeholders (`{Name}`, `{slug}`, `{KEY}`, `{date}`…) and never overwrites. A file named in `{braces}` is one of many (a week, a person, a workstream) and is created by its own command. Any other `{…}` text is a setup prompt that stays until there's a real answer.
+**Templates.** Commands create data files by copying from `tools/templates/` through `scaffold.py`, which fills placeholders (`{Name}`, `{slug}`, `{KEY}`, `{date}`…) and never overwrites; any other `{…}` text is a setup prompt that stays until there's a real answer. Each form is named for what it creates: `profile/` becomes `me/`, `workspace/` each workspace, `workspace/project/` each project, and `person.md`, `week.md` and `workstream.md` are single files. A form that is one of many (a project, a person, a week, a workstream) sits inside its parent's form but is created by its own command. The names deliberately differ from the data folders: an earlier layout mirrored them (`me/`, `workspaces/{workspace}/`), and on GitHub, where the real folders never show, the forms read as the user's own data.
 
 ## 4. Workspaces and Projects
 
@@ -271,7 +271,7 @@ Most of the time no command is needed: [client] says what happened and Marty cap
 | | `/marty-new-skill` | Create a skill of [client]'s own in `me/skills/` |
 | | `/marty-foundations-first-explainer` | Teach a topic bottom-up |
 
-`/marty-reconcile`, `/marty-thread-review`, and `/marty-close-project` run only when [client] types them: Marty suggests them but never starts them. A project can extend `/marty-status`, `/marty-process-transcript`, `/marty-reconcile`, and `/marty-report` with a file of the same name in its `config/` folder (formats in `tools/templates/`).
+`/marty-reconcile`, `/marty-thread-review`, and `/marty-close-project` run only when [client] types them: Marty suggests them but never starts them. A project can extend `/marty-status`, `/marty-process-transcript`, `/marty-reconcile`, and `/marty-report` with a file of the same name in its `config/` folder (formats in `tools/templates/workspace/project/config/_README.md`).
 
 ## 12. Tools
 

@@ -6,7 +6,7 @@ Plan the week. Clear what slipped, choose one focus and at most five priorities,
 
 ## Step 1: Pick the week
 
-Monday to Friday, plan this week. On Saturday or Sunday, plan the coming week. If `me/weeks/` already has that week's file (`{YYYY}-W{ww}.md`, the ISO week) with a filled **Plan**, show it and ask: re-plan, or adjust? Don't create the file yet; Step 5 does.
+Monday to Friday, plan this week. On Saturday or Sunday, plan the coming week. If `me/weeks/` already has that week's file (`<YYYY>-W<ww>.md`, the ISO week) with a filled **Plan**, show it and ask: re-plan, or adjust? Don't create the file yet; Step 5 does.
 
 ## Step 2: Gather (in parallel)
 
