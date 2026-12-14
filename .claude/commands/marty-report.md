@@ -9,7 +9,7 @@ Draft a status update for [client]'s manager or stakeholders: what moved, what's
 - **Scope:** the argument. With no argument: the one active project if there's only one; otherwise the workspace being discussed (every active project, one section each). With several workspaces and no clear one, ask which. Never combine workspaces in one report.
 - **Audience:** `--for`, else `report_to` in the workspace's `workspace.md` (unless it's `none`), else ask once. If the project has `config/marty-report.md`, its audience and structure replace the defaults here; its never-include list adds to the Step 3 rules and never relaxes them.
 - **Window:** `--since`, else the date of the newest `reports/*-{audience-slug}.md` in the scope (the last report to this audience, so nothing is reported twice), else the last 7 days.
-- **Freshness:** only if a project's `sources/registry.md` lists a real connected app or watched folder (not `{placeholder}` rows) and its last pull in `sources/state.md` is more than 48 hours old: say so and suggest `/marty-reconcile {p}` first. Proceed if [client] says go.
+- **Freshness:** only if a project's `sources/registry.md` lists a real connected app or watched folder (not `{placeholder}` rows; links don't count) and its last pull in `sources/state.md` is more than 48 hours old: say so and suggest `/marty-reconcile {p}` first. Proceed if [client] says go.
 
 ## Step 2: Gather
 

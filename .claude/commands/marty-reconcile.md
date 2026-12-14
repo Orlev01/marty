@@ -17,7 +17,7 @@ Refresh a project from its registered sources: pull the latest, snapshot it, cro
 ## Phase 1 — Resolve + load
 
 Resolve the target project(s) with `python3 tools/tasks.py projects`. For each, read (its own files only):
-- `sources/registry.md` and `sources/state.md`. Skip registry rows whose id or path is still a `{placeholder}` (template examples). If no real source remains, say "No sources registered for {p} yet. Add them with `/marty-sources`." and stop for that project without writing anything.
+- `sources/registry.md` and `sources/state.md`. Skip registry rows whose id or path is still a `{placeholder}` (template examples). Links (`type: link`) are opened on demand, never pulled: skip them too. If no real source remains, say "No sources registered for {p} yet. Add them with `/marty-sources`." and stop for that project without writing anything.
 - the Active sections of `decisions.md` and `knowledge-map.md`
 - **`config/marty-reconcile.md` if it exists**: the project's extensions (extra evidence types, registries to match, no-close list, post-steps)
 

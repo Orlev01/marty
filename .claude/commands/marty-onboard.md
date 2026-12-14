@@ -90,7 +90,7 @@ Check which connectors this environment actually has: calendar, Slack or another
 
 Connectors are optional and set up in Claude Code itself (the README explains how); Marty uses whatever is connected and skips the rest.
 
-If they want sources registered: DMs and the calendar go in the workspace's `sources.md`; a project's channels, docs, and tracker go in its `sources/registry.md`. Material in folders elsewhere on the machine (a code repo, a data folder, research) can be registered too, with what it holds and when to look there (`/marty-sources add`).
+If they want sources registered: DMs and the calendar go in the workspace's `sources.md`; a project's channels, docs, and tracker go in its `sources/registry.md`. Material in folders elsewhere on the machine (a code repo, a data folder, research) can be registered too, and so can links (a claude.ai document, a Figma file), each with what it holds and when to look there (`/marty-sources add`).
 
 ### 8. Coaching
 

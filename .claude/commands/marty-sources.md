@@ -1,16 +1,17 @@
 ---
-description: See and manage what a workspace or project draws context from — connected apps and folders anywhere on this machine
+description: See and manage what a workspace or project draws context from — connected apps, folders anywhere on this machine, and links
 ---
 
 Sources are everything outside the Marty folder that a workspace or project draws context from:
 - **Connected apps** (Slack, Notion, Google Docs, GitHub, trackers), pulled by `/marty-reconcile`.
 - **Local folders** anywhere on this machine (a code repo, a data dump, a research folder), which Marty reads on demand when the conversation turns to them.
+- **Links** (a claude.ai document or artifact, a Figma file, a page), which Marty opens on demand and never pulls.
 
 Run `/marty-sources [list | add | remove | check | peek]`. Plain words work too: `/marty-sources add ~/Data/acme-research to website-refresh`.
 
 ## list (the default)
 
-Run `python3 tools/sources.py list` and show it grouped by workspace and project. Each folder shows its status (missing, file count, newest change), what it holds, and when to use it.
+Run `python3 tools/sources.py list` and show it grouped by workspace and project. Each folder shows its status (missing, file count, newest change), what it holds, and when to use it. Each link shows its address, what it is, and when to open it.
 
 ## add a folder
 
@@ -31,11 +32,21 @@ If the tool prints the access hint, Claude Code will ask each time it reads outs
 
 If a workstream's material lives in that folder, offer to point its `knowledge-map.md` row at it (**Read first** / **Also check**).
 
-To change a registered folder's `what`, `use-when`, or watch setting, `remove` it and `add` it again.
+## add a link
+
+From [client]'s words, work out the **url** and the **target**: the project it serves, or `ws/` for one shared across projects. Propose a short **name**, **what** it is, and **use-when** in one message; once [client] confirms, run:
+```
+python3 tools/sources.py add --to <target> --url '<url>' --name "<short name>" --what "<what>" --use-when "<topics>"
+```
+A link is never watched or pulled. When the conversation reaches its topics, Marty opens it with a tool that can read it, and says so when none can. A doc that keeps changing and matters every week is a connected app instead (`/marty-reconcile` pulls it); a reference opened when its topic comes up is a link.
+
+## change a folder or link
+
+Run `python3 tools/sources.py set <name> --what "…" --use-when "…"` (or `--name "…"`). A folder also takes `--watch` / `--no-watch` and `--look-for`.
 
 ## remove
 
-Run `python3 tools/sources.py remove <name>`. This unregisters the folder; the folder itself is untouched.
+Run `python3 tools/sources.py remove <name>` (a link can also be named by its address). This unregisters the folder or link; the folder itself is untouched.
 
 ## check
 

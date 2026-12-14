@@ -7,23 +7,28 @@ Sources live in markdown, one line per source, `key: value` pairs separated by c
     workspaces/<ws>/projects/<p>/sources/registry.md    project sources (/marty-reconcile pulls these)
 
 Connected apps use `type: slack | notion | gdoc | github | linear | jira`. Folders anywhere on
-this machine use `type: folder`:
+this machine use `type: folder`, and web addresses (a claude.ai document or artifact, a Figma
+file, a page) use `type: link`:
 
     - type: folder, path: ~/Data/acme-research, name: Research data, what: survey exports and interview notes, use-when: user research, interviews, personas, watch: yes
+    - type: link, url: https://claude.ai/..., name: Glossary, what: the project's terms, use-when: naming, terms
 
 `what` says what's in it; `use-when` says which topics should send Marty there; `watch: yes`
-makes /marty-reconcile report new and changed files. Commas inside a value are fine (", key:"
-inside a value is written as "; key:" so it can't start a new key). A long entry may continue on
-indented lines below it.
+makes /marty-reconcile report new and changed files in a folder. Links are never pulled or
+watched: Marty opens one when the conversation reaches its topics. Commas inside a value are
+fine (", key:" inside a value is written as "; key:" so it can't start a new key). A long entry
+may continue on indented lines below it.
 
 Commands (python3 tools/sources.py <command> -h for options):
 
     list                  every registered source; folders checked on disk (--to one workspace or project)
     peek NAME|PATH        a folder at a glance: README, tree, file types, newest files
     changes               new or changed files in watched folders since the last pull (--mark moves the watermark)
-    add                   register a folder (--to, --path, --what, --use-when, [--name] [--watch] [--look-for])
-    set NAME|PATH         change a registered folder: --watch / --no-watch, --what, --use-when, --look-for, --name
-    remove NAME|PATH      unregister a folder
+    add                   register a folder (--path) or a link (--url): --to, --what, --use-when, [--name]
+                          (required for a link), folders also [--watch] [--look-for]
+    set NAME|PATH|URL     change a registered folder or link: --what, --use-when, --name; folders also
+                          --watch / --no-watch, --look-for
+    remove NAME|PATH|URL  unregister a folder or link
     access                registered folders Claude Code can't read yet, and the setting that fixes it
                           (exit 1 only when a registered folder is missing)
 
@@ -89,9 +94,10 @@ def raw_attrs(line: str) -> dict:
 
 
 def is_placeholder(key: str, value: str) -> bool:
-    """A template example: a path that is *entirely* {…} or […] (a real folder may be called
-    'Board [2026]'); any other identity value that still holds a {placeholder}."""
-    if key == "path":
+    """A template example: a path or url that is *entirely* {…} or […] (a real folder may be called
+    'Board [2026]', a real address may hold ?filter[status]=open); any other identity value that
+    still holds a {placeholder}."""
+    if key in ("path", "url"):
         return bool(WHOLE_PLACEHOLDER_RE.fullmatch(value or ""))
     return bool(PLACEHOLDER_RE.search(value or ""))
 
@@ -188,6 +194,15 @@ def folders(include_inactive: bool = False) -> list:
     return [s for s in all_sources(include_inactive) if s.type == "folder"]
 
 
+def links(include_inactive: bool = False) -> list:
+    return [s for s in all_sources(include_inactive) if s.type == "link"]
+
+
+def address(s) -> str:
+    """A link's web address: `url`, or `link` in a line written by hand."""
+    return (s.attrs.get("url") or s.attrs.get("link") or "").strip()
+
+
 def find_folder(key: str) -> tuple:
     """(Source or None, Path). Matches a registered name/slug first, then treats key as a path."""
     k = key.strip().lower()
@@ -202,7 +217,45 @@ def find_folder(key: str) -> tuple:
             return s, p
     if p is not None and p.is_dir():
         return None, p
+    link = next((s for s in links(True) if k in (s.name.lower(), s.slug) or url_key(address(s)) == url_key(key)), None)
+    if link:
+        raise UserError(f"'{key}' is a link, not a folder: {address(link)}. Open it with a tool that can read it.")
     raise UserError(f"no registered folder or directory '{key}' (see: python3 tools/sources.py list)")
+
+
+def url_key(u) -> str:
+    """An address as compared: scheme and host in any case, a trailing slash ignored."""
+    m = re.match(r"([a-z][a-z0-9+.-]*://[^/?#]*)(.*)", (u or "").strip(), re.I | re.S)
+    if not m:
+        return (u or "").strip()
+    rest = m.group(2)
+    return m.group(1).lower() + (rest[:-1] if rest.endswith("/") else rest)
+
+
+def name_taken(name: str, other_than=None):
+    """The registered folder or link already called `name` (any case, or the same slug), other than `other_than`."""
+    k = name.strip().lower()
+    slug = re.sub(r"[^a-z0-9]+", "-", k).strip("-")
+    me = (other_than.c.dir, other_than.line_no) if other_than is not None else None
+    return next((s for s in folders(True) + links(True)
+                 if (s.name.lower() == k or s.slug == slug) and (s.c.dir, s.line_no) != me), None)
+
+
+def find_source(key: str):
+    """A registered folder or link, for set and remove: by name, then a link's url, then a folder's path."""
+    k = key.strip().lower()
+    hits = [s for s in folders(True) + links(True) if s.name.lower() == k or s.slug == k]
+    if len(hits) > 1:
+        raise UserError(f"'{key}' matches several sources: "
+                        + ", ".join(f"{s.name} ({s.type} in {s.c.label}: {s.attrs.get('path') or address(s)})"
+                                    for s in hits)
+                        + ". Name the one you mean by its path or address.")
+    if hits:
+        return hits[0]
+    link = next((s for s in links(True) if url_key(address(s)) == url_key(key)), None)
+    if link or URL_RE.fullmatch(key.strip()):
+        return link  # an address that isn't registered is "not registered", not "not a folder"
+    return find_folder(key)[0]
 
 
 # ── folder inspection ───────────────────────────────────────────────────────
@@ -296,6 +349,9 @@ def cmd_list(a) -> int:
                 print(f"  folder  {s.name} — {s.attrs.get('path')}  [{folder_status(s)}]")
                 print(f"          what: {s.attrs.get('what', '?')} · use-when: {s.attrs.get('use-when', '?')}"
                       + (" · watched" if s.watched else ""))
+            elif s.type == "link":
+                print(f"  link    {s.name} — {address(s) or '?'}")
+                print(f"          what: {s.attrs.get('what', '?')} · use-when: {s.attrs.get('use-when', '?')}")
             else:
                 ident = s.attrs.get("id") or s.attrs.get("channel-id") or s.attrs.get("calendar") or ""
                 extra = f" · lookback {s.attrs['lookback']}" if s.attrs.get("lookback") else ""
@@ -497,8 +553,70 @@ def write_registry(rp: Path, lines: list):
     rp.write_text("\n".join(lines).rstrip("\n") + "\n", encoding="utf-8")
 
 
+def insert_entry(c, heading: str, line: str, kind: str, ident: str) -> Path:
+    """Put the line under its `## heading` (made before any `## How …` section when missing),
+    dropping the template's example line of the same kind: a folder whose path, or a link whose url,
+    is *entirely* a {placeholder} (a real line with [..] or {..} in it stays)."""
+    rp = registry_path(c)
+    if not rp.exists():
+        rp.parent.mkdir(parents=True, exist_ok=True)
+        rp.write_text(f"# Sources — {c.name}\n", encoding="utf-8")
+    lines = rp.read_text(encoding="utf-8").splitlines()
+    sec = next((i for i, l in enumerate(lines) if l.strip().lower().startswith("## " + heading.lower())), None)
+    if sec is None:
+        how = next((i for i, l in enumerate(lines) if l.lower().startswith("## how ")), len(lines))
+        block = ["## " + heading, "", line, ""]
+        if how and lines[how - 1].strip():
+            block = [""] + block
+        lines[how:how] = block
+    else:
+        end = next((i for i in range(sec + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+        for i in range(end - 1, sec, -1):
+            ra = raw_attrs(lines[i])
+            if ra.get("type") == kind and is_placeholder(ident, ra.get(ident, "")):
+                del lines[i]
+                end -= 1
+        last = max((i for i in range(sec + 1, end) if lines[i].strip()), default=sec)
+        lines.insert(last + 1, line)
+    write_registry(rp, lines)
+    return rp
+
+
+URL_RE = re.compile(r"https?://\S+", re.I)
+
+
+def add_link(a, c) -> int:
+    url = (a.url or "").strip().rstrip(",")  # a trailing comma is never read back
+    if not URL_RE.fullmatch(url):
+        raise UserError(f"'{a.url}' isn't a web address: give the whole link, starting with https://")
+    if VALUE_KEY_RE.search(url):
+        raise UserError(f"{url} contains ', <key>:', which the registry would misread: write that comma as %2C")
+    if "`" in url or "**" in url:
+        raise UserError(f"{url} holds ` or **, which the registry drops on read-back: write them as %60 or %2A%2A")
+    if a.watch or a.look_for:
+        raise UserError("a link is never watched or pulled: drop --watch and --look-for")
+    what, use, name = clean(a.what), clean(a.use_when), clean(a.name)
+    if not what or not use:
+        raise UserError("say what it is (--what) and when Marty should open it (--use-when)")
+    if not name:
+        raise UserError("give the link a short --name, so it can be found again")
+    for s in links(True):
+        if url_key(address(s)) == url_key(url):
+            raise UserError(f"already registered as '{s.name}' in {s.c.label}")
+    if name_taken(name):
+        raise UserError(f"a source called '{name}' is already registered: pick another --name")
+    line = "- " + ", ".join(["type: link", f"url: {url}", f"name: {name}", f"what: {what}", f"use-when: {use}"])
+    rp = insert_entry(c, "Links", line, "link", "url")
+    print(f"{line}\n  · {rp.relative_to(repo())}")
+    return 0
+
+
 def cmd_add(a) -> int:
+    if bool(a.path) == bool(a.url):
+        raise UserError("give --path for a folder on this machine, or --url for a link (one of the two)")
     c = tasks.resolve_target(a.to)
+    if a.url:
+        return add_link(a, c)
     p, stored = normalize_path(a.path)
     if not p.is_dir():
         raise UserError(f"{a.path} isn't a folder on this machine")
@@ -509,35 +627,15 @@ def cmd_add(a) -> int:
     if not what or not use:
         raise UserError("say what's in it (--what) and when Marty should look there (--use-when)")
     name = clean(a.name) or p.name
+    clash = name_taken(name)
+    if clash is not None and clash.type == "link":
+        raise UserError(f"a link called '{clash.name}' is already registered: give the folder another --name")
     parts = [f"type: folder", f"path: {stored}", f"name: {name}", f"what: {what}", f"use-when: {use}"]
     if a.look_for:
         parts.append(f"look-for: {clean(a.look_for)}")
     parts.append(f"watch: {'yes' if a.watch else 'no'}")
     line = "- " + ", ".join(parts)
-    rp = registry_path(c)
-    if not rp.exists():
-        rp.parent.mkdir(parents=True, exist_ok=True)
-        rp.write_text(f"# Sources — {c.name}\n", encoding="utf-8")
-    lines = rp.read_text(encoding="utf-8").splitlines()
-    sec = next((i for i, l in enumerate(lines) if l.strip().lower().startswith("## local folders")), None)
-    if sec is None:
-        how = next((i for i, l in enumerate(lines) if l.lower().startswith("## how ")), len(lines))
-        block = ["## Local folders", "", line, ""]
-        if how and lines[how - 1].strip():
-            block = [""] + block
-        lines[how:how] = block
-    else:
-        end = next((i for i in range(sec + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
-        # drop the template's example line, if it's still there: only a line whose path is
-        # *entirely* a {placeholder} (a real folder line with [..] in it stays)
-        for i in range(end - 1, sec, -1):
-            ra = raw_attrs(lines[i])
-            if ra.get("type") == "folder" and is_placeholder("path", ra.get("path", "")):
-                del lines[i]
-                end -= 1
-        last = max((i for i in range(sec + 1, end) if lines[i].strip()), default=sec)
-        lines.insert(last + 1, line)
-    write_registry(rp, lines)
+    rp = insert_entry(c, "Local folders", line, "folder", "path")
     print(f"{line}\n  · {rp.relative_to(repo())}")
     if not readable(p):
         print(access_hint([p]))
@@ -545,9 +643,17 @@ def cmd_add(a) -> int:
 
 
 def cmd_set(a) -> int:
-    s, _ = find_folder(a.target)
+    s = find_source(a.target)
     if not s:
         raise UserError(f"{a.target} isn't registered (add it with: python3 tools/sources.py add ...)")
+    if s.type == "link" and (a.watch is not None or a.look_for is not None):
+        raise UserError("a link is never watched or pulled: only --what, --use-when, and --name apply")
+    if a.name is not None:
+        if not clean(a.name) and s.type == "link":
+            raise UserError("a link needs a --name, so it can be found again")
+        clash = name_taken(clean(a.name), other_than=s) if clean(a.name) else None
+        if clash is not None:
+            raise UserError(f"a source called '{clash.name}' is already registered in {clash.c.label}: pick another --name")
     attrs = dict(s.attrs)
     if a.watch is not None:
         attrs["watch"] = "yes" if a.watch else "no"
@@ -570,7 +676,7 @@ def cmd_set(a) -> int:
 
 
 def cmd_remove(a) -> int:
-    s, p = find_folder(a.target)
+    s = find_source(a.target)
     if not s:
         raise UserError(f"{a.target} isn't registered")
     rp = registry_path(s.c)
@@ -659,17 +765,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--mark", action="store_true", help="move each folder's watermark to now")
     p.add_argument("--max", type=int, default=25)
     p.set_defaults(fn=cmd_changes)
-    p = sub.add_parser("add", help="register a folder")
+    p = sub.add_parser("add", help="register a folder (--path) or a link (--url)")
     p.add_argument("--to", help=tasks.TARGET_HELP)
-    p.add_argument("--path", required=True)
-    p.add_argument("--name")
+    p.add_argument("--path", help="a folder on this machine")
+    p.add_argument("--url", help="a web address: a claude.ai document or artifact, a Figma file, a page")
+    p.add_argument("--name", help="a short name (a folder defaults to its own name; a link needs one)")
     p.add_argument("--what", required=True, help="what's in it")
     p.add_argument("--use-when", required=True, help="topics or trigger words that should send Marty there")
     p.add_argument("--look-for", help="what matters when it changes (for watched folders)")
     p.add_argument("--watch", action="store_true", help="have /marty-reconcile report new and changed files")
     p.set_defaults(fn=cmd_add)
-    p = sub.add_parser("set", help="change a registered folder (watch, what, use-when, look-for, name)")
-    p.add_argument("target", help="registered folder name, or its path")
+    p = sub.add_parser("set", help="change a registered folder or link (what, use-when, name; folders: watch, look-for)")
+    p.add_argument("target", help="registered name, a folder's path, or a link's url")
     p.add_argument("--watch", dest="watch", action="store_true", help="report its new and changed files")
     p.add_argument("--no-watch", dest="watch", action="store_false", help="stop reporting them")
     p.add_argument("--what")
@@ -677,8 +784,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--look-for")
     p.add_argument("--name")
     p.set_defaults(fn=cmd_set, watch=None)
-    p = sub.add_parser("remove", help="unregister a folder")
-    p.add_argument("target")
+    p = sub.add_parser("remove", help="unregister a folder or link")
+    p.add_argument("target", help="registered name, a folder's path, or a link's url")
     p.set_defaults(fn=cmd_remove)
     p = sub.add_parser("access", help="which registered folders Claude Code can't read yet")
     p.set_defaults(fn=cmd_access)
@@ -844,6 +951,75 @@ def self_test() -> int:
                                                        re.search(r"name: later.*watch: yes", text) is not None), (True, True))
         rc, out = run("set", "later", "--no-watch")
         check("set --no-watch", re.search(r"name: later.*watch: no", reg.read_text(encoding="utf-8")) is not None, True)
+
+        # links: a claude.ai document or artifact, a Figma file, any page
+        with open(reg, "a", encoding="utf-8") as fh:
+            fh.write("\n## Links\n- type: link, url: {https://…}, name: {short name}, what: {what it is}, use-when: {topics}\n")
+        rc, out = run("add", "--to", "app", "--url", "https://claude.ai/public/artifacts/abc", "--name", "Prototype",
+                      "--what", "the clickable prototype", "--use-when", "prototype, catalogue, screens")
+        text = reg.read_text(encoding="utf-8")
+        check("add --url writes the link under Links and drops the example",
+              (rc, "- type: link, url: https://claude.ai/public/artifacts/abc, name: Prototype" in text, "{https://" in text,
+               text.index("## Links") < text.index("name: Prototype")), (0, True, False, True))
+        check("a link gets no folder access hint", "additionalDirectories" in out, False)
+        rc, out = run("list", "--to", "app")
+        check("list shows a link with its address",
+              ("link    Prototype — https://claude.ai/public/artifacts/abc" in out, "what: the clickable prototype" in out),
+              (True, True))
+        refused = [run("add", "--to", "app", *bad, "--what", "x", "--use-when", "y")[0] for bad in (
+            ["--url", "https://claude.ai/public/artifacts/abc", "--name", "Again"],
+            ["--url", "claude.ai/x", "--name", "N1"],
+            ["--url", "https://x.com/a,name:b", "--name", "N2"],
+            ["--url", "https://x.com/z", "--name", "N3", "--watch"],
+            ["--url", "https://x.com/y"],
+            ["--url", "https://x.com/w", "--name", "Prototype"],
+            ["--url", "https://x.com/v", "--path", str(data), "--name", "N4"],
+            ["--name", "N5"])]
+        check("add refuses a known link, a non-address, ', key:' in it, --watch, no name, a taken name, both, neither",
+              refused, [2] * 8)
+        rc, out = run("set", "prototype", "--what", "the v2 catalogue prototype")
+        check("set changes a link in place, found by name in any case",
+              (rc, "what: the v2 catalogue prototype" in reg.read_text(encoding="utf-8")), (0, True))
+        rc, out = run("set", "Prototype", "--watch")
+        check("set --watch on a link is refused", rc, 2)
+        rc, out = run("peek", "Prototype")
+        check("peek on a link says it's a link", (rc, "is a link" in out), (2, True))
+        rc, out = run("changes", "--to", "app", "--since", "30d")
+        check("changes ignores links", "Prototype" in out, False)
+        rc, out = run("remove", "https://claude.ai/public/artifacts/abc")
+        check("remove takes a link by its address", (rc, "Prototype" in reg.read_text(encoding="utf-8")), (0, False))
+
+        # a real address may hold [..] or {..}: it's listed, and a later add never deletes it
+        run("add", "--to", "app", "--url", "https://api.x.com/items?filter[status]=open", "--name", "Items",
+            "--what", "open items", "--use-when", "items")
+        run("add", "--to", "app", "--url", "https://x.com/later", "--name", "Later link", "--what", "l", "--use-when", "l")
+        rc, out = run("list", "--to", "app")
+        check("a link with [..] in its address is listed and survives a later add",
+              ("filter[status]=open" in reg.read_text(encoding="utf-8"), "link    Items" in out), (True, True))
+        rc, out = run("add", "--to", "app", "--url", "HTTPS://API.X.COM/items?filter[status]=open/", "--name", "Twin",
+                      "--what", "x", "--use-when", "y")
+        check("the same address in another case, or with a trailing slash, is a duplicate", rc, 2)
+        rc, out = run("remove", "https://API.x.com/items?filter[status]=open")
+        check("remove finds a link whatever the host's case", (rc, "name: Items" in reg.read_text(encoding="utf-8")), (0, False))
+        rc, out = run("remove", "https://nowhere.example/x")
+        check("an unknown address is 'not registered', not 'a link, not a folder'", (rc, "isn't registered" in out), (2, True))
+        run("add", "--to", "app", "--url", "https://x.com/trail,", "--name", "Trail", "--what", "t", "--use-when", "t")
+        rc, out = run("add", "--to", "app", "--url", "https://x.com/trail,", "--name", "Trail 2", "--what", "t", "--use-when", "t")
+        check("a trailing comma isn't stored, so the same address pasted again is a duplicate", rc, 2)
+        (tmp / "later link").mkdir()
+        rc, out = run("add", "--to", "app", "--path", str(tmp / "later link"), "--what", "x", "--use-when", "y")
+        check("a folder can't take a link's name", rc, 2)
+        rc, out = run("set", "https://x.com/later", "--name", "plain")
+        check("set --name refuses a name already registered", (rc, "already registered" in out), (2, True))
+        rc, out = run("set", "https://x.com/later", "--name", "")
+        check("set refuses to leave a link without a name", (rc, "needs a --name" in out), (2, True))
+        run("remove", "https://x.com/later")
+        run("remove", "https://x.com/trail")
+        with open(reg, "a", encoding="utf-8") as fh:
+            fh.write("- type: link, link: https://x.com/handwritten, name: By hand, what: h, use-when: h\n")
+        rc, out = run("list", "--to", "app")
+        check("a hand-written link using link: shows its address", "link    By hand — https://x.com/handwritten" in out, True)
+        run("remove", "https://x.com/handwritten")
 
         # workspace-level watched folders are part of the default changes run (m11)
         (tmp / "wsw").mkdir()

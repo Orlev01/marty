@@ -44,7 +44,7 @@ marty/
     analogy.md  skills/  templates/            optional customisations
   workspaces/          (gitignored)
     <ws>/              workspace.md  tasks.md  decisions.md  open-threads.md  sources.md
-      people/  meetings/  reports/
+      people/  meetings/  reports/  evidence/
       projects/<p>/    project.md  tasks.md  decisions.md  knowledge-map.md  sources/
         workstreams/  meetings/  reports/  stakeholders/  evidence/  artifacts/
         config/  ideas/  operating-mode.md  _archive/        (each created when needed)
@@ -240,8 +240,9 @@ A project, or a whole workspace, can draw context from beyond its folder. Each s
 
 - **Connected apps** (Slack, Notion, Google Docs, GitHub, Linear, Jira), reached through connectors (MCP servers) [client] sets up in Claude Code. Marty uses whatever is connected and skips the rest. `/marty-reconcile` pulls each one over a lookback window, snapshots it to `sources/pulled/`, keeps watermarks in `sources/state.md`, cross-references, and proposes task and decision updates. It never writes to an external system without [client]'s yes, and `--dry-run` writes nothing at all. Session start flags sources more than 48 hours stale and never pulls inline.
 - **Local folders** (`type: folder`): any directory on the machine (a code repo, a data dump, a research folder), registered with `what` it holds and `use-when` topics. Nothing is copied. When the conversation touches those topics, Marty runs `sources.py peek` (README, layout, newest files) and reads only what bears on the question. With `watch: yes`, `/marty-reconcile` also reports new and changed files. `/marty-sources check` shows the Claude Code setting that grants read access outside the repo.
-- **Workspace sources** (`sources.md`): DMs, the calendar, folders shared across projects.
-- **Evidence** (`evidence/`): fixed external documents copied into a project, with a `README.md` manifest that session start reads instead of the documents. Copy in a fixed reference; register a folder when the material is large or keeps changing.
+- **Links** (`type: link`): a web address (a claude.ai document or artifact, a Figma file, a page) registered with `name`, `what`, and `use-when`. Never pulled or watched: Marty opens it with whatever tool can read it, and says so when none can.
+- **Workspace sources** (`sources.md`): DMs, the calendar, folders and links shared across projects.
+- **Evidence** (`evidence/`): fixed external documents copied into a project, or into a workspace for documents that span its projects, with a `README.md` manifest that session start reads instead of the documents. That includes a handoff from an agent elsewhere, and anything `/marty-process-transcript` finds isn't the record of a conversation. Filing a document also files what it settles: what [client] decided or committed to, and its open questions; a plan [client] hasn't agreed to stays a proposal. Copy in a fixed reference; register a folder when the material is large or keeps changing.
 
 ## 11. Commands
 
@@ -278,7 +279,7 @@ Most of the time no command is needed: [client] says what happened and Marty cap
 All in `tools/`, Python 3.8+, no dependencies, each with a `--self-test` that runs against throwaway folders (`tools/README.md`):
 - `tasks.py`: the task engine (section 5).
 - `scaffold.py`: copies templates into place (`me`, `workspace`, `project`, `week`, `workstream`, `person`), fills placeholders, prefers `me/templates/`, never overwrites.
-- `sources.py`: lists, registers, and peeks at sources, reports changes in watched folders, and checks Claude Code's read access.
+- `sources.py`: lists and registers sources (folders and links), peeks at folders, reports changes in watched folders, and checks Claude Code's read access.
 - `save_transcript.py`: saves a meeting transcript verbatim, from a file or straight from the session log, for zero model tokens.
 - `memory_pass.py` and `memory_gate.py`: the background pass and its write gate (section 9).
 - `migrate.py`: moves an install from an older layout to this one. Dry run by default, backs up first, safe to run again.

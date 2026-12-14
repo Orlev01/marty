@@ -15,6 +15,7 @@ What Marty remembers, and where. All of it is plain markdown under `me/` and `wo
 | A career thread advanced | `me/open-threads.md` |
 | A pattern in how [client] operates; Marty was wrong about [client]; a real disagreement | `me/me.md` |
 | A meeting | a note in the project's `meetings/`, or in the workspace's `meetings/` for one that spans projects, like a 1:1 with a manager (`/marty-process-transcript`) |
+| A document brought in (a deck, a contract, a handoff from another agent) | the project's `evidence/` with a manifest line, or the workspace's for one that spans projects; what [client] has agreed in it goes where the other rows say, and its open questions to the project's Open Questions (`core/project-structure.md`, Sources and evidence) |
 | Something learned about a person | their profile in the workspace's `people/` (`me/people/` for someone tied to no single workspace; the project's `stakeholders/` for someone who only matters there) |
 | The week's plan and its review | `me/weeks/<YYYY>-W<ww>.md` (`/marty-plan`, `/marty-review`) |
 

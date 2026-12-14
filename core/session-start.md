@@ -30,7 +30,8 @@ For each workspace in the brief:
 - `workspace.md`
 - `decisions.md` and `open-threads.md`, Active sections only
 - `people/index.md` for names only. Read a profile when that person becomes relevant: mentioned, in a meeting today, part of a decision, or receiving a draft.
-- `sources.md`, to know what's registered: DMs, the calendar, and shared folders with their `what` and `use-when` (don't fetch or open any of them)
+- `sources.md`, to know what's registered: DMs, the calendar, and shared folders and links with their `what` and `use-when` (don't fetch or open any of them)
+- `evidence/README.md` if it exists: the manifest only. Read a document when [client] asks, or propose reading it and wait for a yes.
 
 **Three or fewer active projects:** for each one, read
 - `project.md`
@@ -38,7 +39,7 @@ For each workspace in the brief:
 - `knowledge-map.md`, the workstream index. Do NOT preload workstream files or anything else it links. When the conversation enters a row's topic, read its files before answering.
 - `operating-mode.md` if it exists
 - `stakeholders/`: filenames only
-- `sources/registry.md`, to know what's registered: connected apps, and local folders with their `what` and `use-when` (don't fetch or open any of them)
+- `sources/registry.md`, to know what's registered: connected apps, and local folders and links with their `what` and `use-when` (don't fetch or open any of them)
 - `evidence/README.md` if it exists: the manifest only. Read a document when [client] asks, or propose reading it and wait for a yes.
 
 **More than three:** don't read every project. Run `python3 tools/tasks.py projects` (one line per project: its goal, health, and next milestone) and `python3 tools/sources.py list` (what's registered, everywhere). Load a project's files (the list above) only when the brief flags it (an overdue task, something due today, a P0, a LATE milestone) or the conversation enters it: its name, a task ID with its key, or the subject of its goal.
@@ -48,7 +49,7 @@ Paused projects get nothing beyond their line in the brief.
 ## 5. Quick checks (inline, fast)
 
 - **Memory-pass glance** (only with `memory_mode: auto`): read the end of `me/memory-pass.log` for entries since the last session (if unsure, the last 24 hours). If any reported writes, say so in one sentence ("the background pass logged N writes since last session; want them walked through?"). Otherwise say nothing.
-- **Source staleness:** for each project you loaded whose `sources/registry.md` lists at least one real connected app or watched folder (not just `{placeholder}` rows; unwatched folders don't count), compare the watermarks in `sources/state.md` with now.
+- **Source staleness:** for each project you loaded whose `sources/registry.md` lists at least one real connected app or watched folder (not just `{placeholder}` rows; links and unwatched folders don't count), compare the watermarks in `sources/state.md` with now.
   - More than 48 hours stale: "{project} sources are N days stale (last pulled {date}). `/marty-reconcile {project}` catches up."
   - No state yet: "No source state for {project}. `/marty-reconcile {project}` sets a baseline."
   - Fresh: say nothing. Never pull inline. `/marty-reconcile` does all pulling.
@@ -81,8 +82,9 @@ Default to wait mode unless something is genuinely time-sensitive.
 ## During the Session
 
 - Capture tasks the moment they're stated (`core/tasks.md`).
-- When the conversation touches a registered folder's `use-when` topics (in a project's `sources/registry.md` or the workspace's `sources.md`), look there before answering. Run `python3 tools/sources.py peek <name>` for its README, layout, and newest files, then read only the files that bear on the question, and say which folder you used. If Claude Code can't read it yet, say so and point to `/marty-sources check`.
+- When the conversation touches a registered folder's `use-when` topics (in a project's `sources/registry.md` or the workspace's `sources.md`), look there before answering. Run `python3 tools/sources.py peek <name>` for its README, layout, and newest files, then read only the files that bear on the question, and say which folder you used. If Claude Code can't read it yet, say so and point to `/marty-sources check`. A registered link works the same way: open it with a tool that can read it (a claude.ai document or artifact through its own tools, a public page through a web fetch), and if none can, say so and ask [client] what's in it.
 - **Another Claude session.** When [client] asks you to work with another Claude Code session (to red-team a plan, split work, or get a second view), use Claude Code's built-in messaging if this version has it: find the session by name with `ListAgents` ([client] can use `/list-agents`, alias `/peers`), then `SendMessage` it the goal, the context it needs, and what you want back. If cross-session messaging isn't available, say so. Keep the exchange focused (about ten messages unless [client] says otherwise), and never ask the peer to do something that's blocked here. File the outcome like a meeting (`core/project-structure.md`).
+- **A handoff from an agent elsewhere** (a claude.ai chat, another tool) arrives as documents. File them in the `evidence/` of the project they serve (a handoff that starts a project: create it first with `/marty-new-project`; one that spans projects: the workspace's `evidence/`), with a manifest line, and file what they settle and ask, as for any document (`core/project-structure.md`, Sources and evidence). Note the handoff like a peer conversation (`meetings/agent-{topic}-{date}.md`).
 - Write decisions, workstream moves, and patterns at recognised moments (`core/memory.md`).
 - With `memory_mode: auto`, the background pass catches what the conversation didn't stop to write. It never duplicates: single-home keeps one copy of each fact.
 

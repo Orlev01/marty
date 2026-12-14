@@ -13,7 +13,7 @@ python3 tools/tasks.py milestones --to {project}
 python3 tools/tasks.py list --to {project} --status all --json
 ```
 
-Also read the Active section of `decisions.md` and the knowledge-map's current-state column. Freshness: only if `sources/registry.md` lists a real connected app or watched folder (not `{placeholder}` rows) and its last pull in `sources/state.md` is more than 48 hours old, say so and suggest `/marty-reconcile {project}` first.
+Also read the Active section of `decisions.md` and the knowledge-map's current-state column. Freshness: only if `sources/registry.md` lists a real connected app or watched folder (not `{placeholder}` rows; links don't count) and its last pull in `sources/state.md` is more than 48 hours old, say so and suggest `/marty-reconcile {project}` first.
 
 ## Step 2: Show the roadmap
 

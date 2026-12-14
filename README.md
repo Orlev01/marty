@@ -72,7 +72,7 @@ marty/
 - **Meeting note:** a meeting's record in `meetings/`: what was decided and who does what next. Every action in it also becomes a task.
 - **Knowledge map:** a project's index of its workstreams. Marty reads the index at session start and opens a workstream only when the conversation turns to it.
 - **Brief:** the digest `tools/tasks.py brief` prints at the start of every session.
-- **Sources:** what a project or workspace draws on beyond its own folder: connected apps, and folders on your machine.
+- **Sources:** what a project or workspace draws on beyond its own folder: connected apps, folders on your machine, and links.
 - **Coaching check:** an optional pair of questions for a project (what would make you stop, and what's in it for you), offered when it starts and when it drifts.
 - **Signals:** patterns in your task data, like a task re-dated twice, that Marty coaches from.
 
@@ -162,12 +162,15 @@ Marty is your *personal* layer over your team's tracker, not a replacement for J
 A project can draw on more than what's in its folder:
 - **Connected apps:** a Slack channel, a Notion page, a Google Doc, a repo, a tracker (through a connector). `/marty-reconcile` pulls them and proposes task and decision updates.
 - **Folders anywhere on your machine:** the app's code, a data dump, a research folder. Each is registered with what it holds and when Marty should look there.
+- **Links:** a claude.ai document or artifact, a Figma file, a web page. Marty opens one when the conversation reaches its topics, and never pulls it.
 
 ```
 - type: folder, path: ~/Data/acme-research, name: Research data, what: interview notes and survey exports, use-when: user research, pricing feedback, personas, watch: yes
 ```
 
-Each source is one line in the project's `sources/registry.md` (or, for one that spans projects, the workspace's `sources.md`); `/marty-sources add <path>` writes it for you. When the conversation turns to those topics, Marty takes a quick look at the folder (README, layout, newest files) and reads only what bears on the question. Nothing is copied. For a project's folder with `watch: yes`, `/marty-reconcile` also reports new and changed files.
+Each source is one line in the project's `sources/registry.md` (or, for one that spans projects, the workspace's `sources.md`); `/marty-sources add <path or link>` writes it for you. When the conversation turns to those topics, Marty takes a quick look at the folder (README, layout, newest files), or opens the link, and reads only what bears on the question. Nothing is copied. For a project's folder with `watch: yes`, `/marty-reconcile` also reports new and changed files.
+
+**Documents** you bring in (a deck, a contract, a handoff from another agent) are copied into the project's `evidence/` folder, or the workspace's for one that spans projects, with a one-line entry in its `README.md`. Marty reads that list at session start and a document when you ask, and files what it settles, assigns, and asks like anything else; a plan you haven't agreed to stays a proposal.
 
 Claude Code asks before reading outside the Marty folder. `/marty-sources check` shows the setting that grants access (a short JSON snippet for `.claude/settings.local.json`, or `/add-dir <path>` for one session).
 

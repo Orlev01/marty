@@ -34,4 +34,4 @@ Files: workspace.md · tasks.md · decisions.md · open-threads.md · sources.md
 
 - Overwrite or merge into an existing workspace.
 - Invent a role, a manager, or people [client] didn't name.
-- Register sources. That's done in `workspaces/{slug}/sources.md`: by hand, with `/marty-sources` (folders, `--to {slug}/`), or in `/marty-onboard sources`.
+- Register sources. That's done in `workspaces/{slug}/sources.md`: by hand, with `/marty-sources` (folders and links, `--to {slug}/`), or in `/marty-onboard sources`.

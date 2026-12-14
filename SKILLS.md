@@ -57,7 +57,7 @@ Slash commands: type them in Claude Code. Most of the time no command is needed:
 - **/marty-new-workspace** — Create a workspace (an employer, a client, a business, or personal life) to hold projects.
 - **/marty-new-project** — Create a project inside a workspace, usable immediately with defaults, and capture its first tasks.
 - **/marty-roadmap** — Show a project's milestones and propose completions, slips, and new milestones; applies only what's confirmed.
-- **/marty-sources** — See and manage what a workspace or project draws context from: connected apps and folders anywhere on this machine, each with what it holds and when to look there.
+- **/marty-sources** — See and manage what a workspace or project draws context from: connected apps, folders anywhere on this machine, and links, each with what it holds and when to look there.
 - **/marty-reconcile** — Refresh a project from its registered sources (chat, docs, trackers, repos, watched folders) and propose task and decision updates. `--dry-run` writes nothing.
 - **/marty-close-project** — Close out a delivered, killed, or abandoned project: settle open tasks, promote what lasts, archive.
 

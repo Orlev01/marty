@@ -23,7 +23,7 @@
 - `artifacts/`: produced docs: plans, roadmaps, briefs, analyses, diagrams.
 - `reports/`: status reports from `/marty-report`.
 - `stakeholders/`: people who only matter inside this project. Everyone else lives in the workspace's `people/`.
-- `evidence/`: heavy external source documents, with a `README.md` manifest.
+- `evidence/`: documents copied in from outside (decks, contracts, exports, a handoff from another agent), with a `README.md` manifest. Filing one also files what it settles and asks (`core/project-structure.md`, Sources and evidence).
 - `config/`: per-project command extensions, created only when the project needs one (the formats are in `config/_README.md` in this form).
 - `operating-mode.md`: only if this project needs different handling. A `- coaching: standard | light` line (it overrides `me/settings.md` for this project only; see `core/coaching-posture.md`), then a `## Posture` section in plain words ("keep it brief, this one's on autopilot").
 - `ideas/`: project-scoped ideas, read only when asked.

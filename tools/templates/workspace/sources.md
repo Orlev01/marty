@@ -21,6 +21,12 @@ Folders on this machine that matter across this workspace's projects (shared doc
 
 - type: folder, path: {~/path/to/folder}, name: {short name}, what: {what's in it}, use-when: {topics that should send Marty there}, watch: no
 
+## Links (example)
+
+Web addresses that matter across this workspace: a claude.ai document or artifact, a Figma file, a page. Marty opens them; it never pulls them.
+
+- type: link, url: {https://…}, name: {short name}, what: {what it is}, use-when: {topics that should send Marty there}
+
 ## How Marty Uses This
 
 **Slack DMs and channels** listed here are read on demand: when you ask, when `/marty-prep` needs a relationship's latest context, or when a session turns to that person.
@@ -30,6 +36,8 @@ Folders on this machine that matter across this workspace's projects (shared doc
 **Other sources** (Notion, Linear, Google Drive) are fetched when the session needs them, not automatically.
 
 **Local folders** are read on demand: when the conversation touches a folder's `use-when` topics, Marty runs `python3 tools/sources.py peek <name>` for the layout, then reads only the files that bear on the question, and says which folder it used.
+
+**Links** are opened on demand too, with a tool that can read them: a claude.ai document or artifact through its own tools, a public page through a web fetch. When nothing here can open one, Marty says so and asks you for what's in it.
 
 > No connectors set up? Delete the examples and keep the headers. Marty skips source checks and
 > works from what you tell it.
