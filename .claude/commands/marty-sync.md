@@ -2,7 +2,7 @@
 description: Re-read state from disk to pick up changes made by a parallel session (read-only)
 ---
 
-Re-read state from disk to pick up changes made by parallel sessions. This only re-reads files on this machine: in a team workspace, run `python3 tools/team.py sync` first, so teammates' changes are on disk too.
+Re-read state from disk to pick up changes made by parallel sessions. This only re-reads files on this machine: in a team workspace, run `python3 tools/team.py sync` first, so teammates' changes are on disk too. Work from another computer of [client]'s arrives with `python3 tools/repo.py sync`.
 
 ## When to use
 

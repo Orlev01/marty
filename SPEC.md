@@ -38,11 +38,11 @@ marty/
   tools/               the deterministic helpers (section 12)
     templates/         the blank forms scaffold.py copies: profile/ (me/), workspace/ with project/ inside
   .claude/commands/    the /marty-* slash commands
-  me/                  [client] across every workspace (gitignored)
+  me/                  [client] across every workspace (data: in [client]'s own repository)
     settings.md  values.md  north-star.md  me.md  decisions.md  open-threads.md
     weeks/  people/  ideas/  memory-pass.log
     analogy.md  skills/  templates/            optional customisations
-  workspaces/          (gitignored)
+  workspaces/          (data)
     <ws>/              workspace.md  tasks.md  decisions.md  open-threads.md  sources.md
       people/  meetings/  reports/  evidence/
       projects/<p>/    project.md  tasks.md  decisions.md  knowledge-map.md  sources/
@@ -52,11 +52,20 @@ marty/
     _archive/
 ```
 
-**The split.** Everything outside `me/` and `workspaces/` is the product: tracked, and updated with `git pull`. Everything inside them is [client]'s data: gitignored and never committed. So `git pull` never collides with onboarding answers or project notes, and the public repo never carries anyone's data. Nothing of the product's lives inside the data folders (v2 kept tracked templates there; v3 doesn't), so `git pull` never touches them and either can be its own private git repository. The cost is that GitHub can't show them, so `README.md`, `core/README.md`, `tools/README.md` and `tools/templates/README.md` each say where they are.
+**The split.** Everything outside `me/` and `workspaces/` is the product. Everything inside them is [client]'s data. The template tracks only the product, and never a file inside the data folders (v2 kept tracked templates there; v3 doesn't), so an update never collides with onboarding answers or project notes, and the public template never carries anyone's data. The cost is that the template on GitHub can't show the data folders, so `README.md`, `core/README.md`, `tools/README.md` and `tools/templates/README.md` each say where they are.
+
+**Each Marty is its own repository.** [client] clones the template, and that clone, product and data together, is their Marty. It's saved in a private repository of their own (`origin`), with the template kept as a fetch-only remote (`marty`, push URL disabled) that `tools/repo.py update` merges new versions from. `repo.py sync` commits everything and pushes, at session start and at `/marty-update` (`core/project-structure.md`, Your Marty's repository). Why:
+- **History and a backup for the data.** The data is what's worth keeping. While it was gitignored, it was the one thing with no history, and backing it up was left to [client].
+- **More than one computer.** A second machine clones [client]'s own repository, not the template, and sync merges the two like a teammate's work.
+- **Updates stay a merge.** The template never has a file in the data folders, so an update merges product files only. A conflict means [client] edited a product file, which `me/` exists to avoid.
+- **Safety.** The template's push URL is disabled, so data can't reach it by accident, and `repo.py` checks that a GitHub `origin` is private before the first push. A GitHub fork of a public repository is public, so a Marty's repository is never a fork.
+- **Team workspaces stay separate.** Each is a repository of its own, left out of the member's Marty repository by its name in `workspaces/.gitignore`. That file is the member's own data, so every computer of theirs leaves the workspace out too; the product's `.gitignore` would conflict on every update. On another computer of theirs, the next sync takes the old copy out of the repository and keeps any unsynced edits on disk, and `team.py join` moves that copy to `me/_left-behind/`.
+- **Nothing is saved as a bare link.** A data folder that is a symlink, or a git repository inside the data, would be committed as a link, with nothing behind it on another computer. `repo.py sync` refuses until it's fixed.
+- **Conflicts are decided, never guessed.** Lines changed on both computers stay in the file between conflict markers until settled. A file that can't be merged line by line (changed on one side and deleted on the other, binary, or a link) waits for `repo.py resolve`: keep yours, `--theirs`, or `--drop`. What counts is git's own record of the conflict, never whether marker lines happen to be in the file.
 
 **Lists are files; things with their own pages are folders.** The rule and its one exception (a project's `sources/`) are in `core/project-structure.md`.
 
-**Customising without editing tracked files.** [client]'s changes live in `me/` too. (Editing a product file still works, but the next `git pull` may then stop and ask to commit or stash first.)
+**Customising without editing tracked files.** [client]'s changes live in `me/` too. (Editing a product file still works, but a later update stops on it if the template changed the same lines.)
 - `me/settings.md`: coaching level, disagreement style, weekly rhythm, task defaults, the memory pass.
 - `me/skills/`: [client]'s own skills, listed in `me/skills/SKILLS.md`, which `CLAUDE.md` tells Marty to read when it exists.
 - `me/templates/`: overrides at the same paths as `tools/templates/`. `scaffold.py` prefers a file there and also copies extra files it finds there.
@@ -136,7 +145,7 @@ The rules, and why:
 `core/session-start.md` runs before Marty's first reply:
 
 1. **First run.** No `me/me.md`: introduce Marty in two sentences and offer `/marty-onboard`. An older layout on disk: point to `tools/migrate.py`.
-2. **The brief.** `python3 tools/tasks.py brief` prints, per workspace and active project, what's overdue, due today, due soon, blocked, in progress, waiting on others, and stale; health and the next milestone; who [client] owes; and the coaching signals. Every overdue P0 and P1 always shows. It replaces reading task files by hand.
+2. **The brief.** First `python3 tools/repo.py sync --auto` saves this Marty and brings in another computer's changes (once [client]'s repository is set up), and `team.py sync` does the same for each team workspace. Then `python3 tools/tasks.py brief` prints, per workspace and active project, what's overdue, due today, due soon, blocked, in progress, waiting on others, and stale; health and the next milestone; who [client] owes; and the coaching signals. Every overdue P0 and P1 always shows. It replaces reading task files by hand.
 3. **[client].** Settings, values, north star, recent `me.md` entries, the Active sections of `me/decisions.md` and `me/open-threads.md`, and this week's plan.
 4. **Workspaces and projects.** With three or fewer active projects, each one's `project.md`, active decisions, knowledge map, and source registry (the registry, not the sources). With more, the one-line-per-project index from `tasks.py projects`, loading a project only when the brief flags it or the conversation enters it, so start-up cost stays flat as projects pile up.
 5. **Quick checks.** Memory-pass writes since the last session, sources more than 48 hours stale, today's calendar (key meetings, prep, conflicts), and the plan or review day.
@@ -258,12 +267,12 @@ Most of the time no command is needed: [client] says what happened and Marty cap
 
 | Group | Command | What it does |
 |-------|---------|--------------|
-| Getting started | `/marty-onboard` | First run, one question at a time: [client], their workspace and projects, this week's tasks, then optional people, rhythm, connectors, coaching, and settings. Re-run one section by name. |
+| Getting started | `/marty-onboard` | First run, one question at a time: [client], their workspace and projects, this week's tasks, then optional people, rhythm, connectors, coaching, [client]'s own repository, and settings. Re-run one section by name. |
 | Every day | `/marty-task` | Capture or update tasks in plain words |
 | | `/marty-status` | What [client] owes, ranked, and who's waiting on whom (read-only) |
 | | `/marty-prep` | Before a meeting: what's owed each way, open decisions, an agenda |
 | | `/marty-process-transcript` | After a meeting: note, tasks, decisions, people |
-| | `/marty-update` | Checkpoint the conversation's unwritten tasks, decisions, and patterns |
+| | `/marty-update` | Checkpoint the conversation's unwritten tasks, decisions, and patterns, then save this Marty to [client]'s repository |
 | | `/marty-sync` | Re-read the disk after a parallel session's changes (read-only) |
 | Every week | `/marty-plan` | Clear what slipped; one focus and 3–5 priorities |
 | | `/marty-review` | Done vs planned, project health, the one pattern worth naming |
@@ -289,6 +298,7 @@ All in `tools/`, Python 3.8+, no dependencies, each with a `--self-test` that ru
 - `tasks.py`: the task engine (section 5).
 - `scaffold.py`: copies templates into place (`me`, `workspace`, `project`, `week`, `workstream`, `person`), fills placeholders, prefers `me/templates/`, never overwrites.
 - `sources.py`: lists and registers sources (folders and links), peeks at folders, reports changes in watched folders, and checks Claude Code's read access.
+- `repo.py`: sets up this Marty as its own repository (the template as fetch-only `marty`, [client]'s private `origin`), saves and syncs it, and merges template updates.
 - `team.py`: turns a workspace into a team workspace, joins one, shows its state, and syncs it, refusing a commit that changes a teammate's tasks or notes.
 - `save_transcript.py`: saves a meeting transcript verbatim, from a file or straight from the session log, for zero model tokens.
 - `memory_pass.py` and `memory_gate.py`: the background pass and its write gate (section 9).
@@ -296,10 +306,11 @@ All in `tools/`, Python 3.8+, no dependencies, each with a `--self-test` that ru
 
 ## 13. Privacy
 
-[client]'s data is stored as plain files in `me/` and `workspaces/` on their machine, and git never commits it. Like any Claude Code session, what Marty reads is sent to Anthropic's API to produce responses (and the optional memory pass sends each exchange to a small model). Check the organisation's policy before keeping work data here. Raw transcripts sit beside their notes and are treated as sensitive. A team workspace is readable by every member, so nothing private goes there; its `.gitignore` keeps raw transcripts local, and the memory pass never writes there. Backing up `me/` and `workspaces/` is [client]'s job, like any important folder; to version them, use a separate private repository, never a fork of the public one.
+[client]'s data is stored as plain files in `me/` and `workspaces/`, committed to their Marty's own repository and pushed only to their private `origin`, never to the template. Like any Claude Code session, what Marty reads is sent to Anthropic's API to produce responses (and the optional memory pass sends each exchange to a small model). Check the organisation's policy before keeping work data here. Raw transcripts sit beside their notes and are treated as sensitive. A team workspace is readable by every member, so nothing private goes there; its `.gitignore` keeps raw transcripts local, and the memory pass never writes there. The private `origin` is the backup; without one, backing up the Marty folder is [client]'s job. A Marty's repository is never a GitHub fork of the public template, which would be public. Machine-local files (locks, temporary files, the memory pass's log) stay out of git.
 
 ## 14. Changing Marty
 
+- The template never tracks a file inside `me/` or `workspaces/`: `git ls-files me workspaces` prints nothing. A maintainer's working copy of the template lists `/me` and `/workspaces` in `.git/info/exclude`, because the tracked `.gitignore` no longer keeps them out.
 - Keep `core/`, `skills/`, and templates free of anyone's data. Examples use invented names (Acme, Dana, `WEB-12`), and a skill states defaults, never one person's voice or values as the user's.
 - One home per rule. The signal table lives only in `core/tasks.md` and the coaching levels only in `core/coaching-posture.md`; other files point to them.
 - A new mechanical step goes in `tools/`, with a self-test, not in prompt text.
@@ -312,3 +323,4 @@ All in `tools/`, Python 3.8+, no dependencies, each with a `--self-test` that ru
 - **v2: missions and a console.** Significant work became structured "missions", and the design grew a schema-driven console, an agent-to-agent message bus, a hook scaffold, and a separate end-of-session command. All have since been removed or replaced: the console went unused, Claude Code's own cross-session messaging replaced the bus, and the end-of-session step folded into `/marty-update`. Onboarding, the background memory pass, and the `/marty-` command names survive from this period.
 - **v3: project manager first (December 2026).** In use, most of what Marty tracked was actions buried in narrative files, and coaching fields gated new work. v3 rebuilt the product around project management: workspaces → projects, tasks as one-line records handled by `tasks.py` and the other deterministic tools, all personal data in gitignored `me/` and `workspaces/`, and a coaching layer driven by task signals. `tools/migrate.py` moves an older install across.
 - **Team workspaces (December 2026).** Co-founders wanted to check in on each other's work without interrupting each other. A shared workspace became its own git repository, with one task file per person in each project, lettered IDs, and the rules enforced in code (section 4).
+- **Your Marty is your own repository (December 2026).** Until 15 December the data folders were gitignored and the product updated with `git pull` from the template, so [client]'s data had no history and a second computer had no way to get it. Now each Marty is its own private repository, with the template as a fetch-only remote, and `tools/repo.py` sets it up, saves and syncs it, and takes updates (section 3).

@@ -2,14 +2,14 @@
 
 These are blank forms, not your data. When you onboard, or create a workspace, project, person, week, or workstream, `tools/scaffold.py` copies the matching form from here and fills in the names. They live in `tools/` because only the scripts there use them.
 
-**Your real files are not here.** They're in `me/` and `workspaces/`, at the top of your Marty folder, on your own computer. Git never commits those two folders, so GitHub never shows them. Each form here is named for what it creates, and the arrows below show where its copy lands.
+**Your real files are not here.** They're in `me/` and `workspaces/`, at the top of your Marty folder, saved in your own private repository and never in this template, so GitHub never shows them here. Each form here is named for what it creates, and the arrows below show where its copy lands.
 
 **Why some entries are files and some are folders:** lists are files (tasks, decisions, open threads and sources each sit in one file, next to `workspace.md` or `project.md`); things that each need their own page (people, projects, meetings, workstreams) get a folder with one file per item. A project's `sources/` is a folder because `/marty-reconcile` also keeps snapshots there.
 
 Files named `_README.md` are notes about a form and are never copied.
 
 ```
-tools/templates/                ->  what each form becomes (on your computer only)
+tools/templates/                ->  what each form becomes (in your Marty)
   profile/                      ->  me/
     settings.md  values.md  north-star.md  me.md  decisions.md  open-threads.md  ideas/
     weeks/week.md               ->  me/weeks/2026-W51.md
@@ -44,7 +44,7 @@ The project form sits inside the workspace form, as your projects sit inside a w
 
 Any other text in `{curly braces}` is a setup prompt: leave it until there's a real answer. The `name: [client]` line in `me/settings.md` is filled in at onboarding; everywhere else, `[client]` is how Marty's own instructions refer to you.
 
-**Changing a form.** Don't edit these files to change how your things start: they're product files, so an edit can make a later `git pull` stop. Copy the file to the same path under `me/templates/` (for example `me/templates/workspace/project/project.md`) and edit the copy; `scaffold.py` uses your copy when one exists. To change one existing project, edit that project.
+**Changing a form.** Don't edit these files to change how your things start: they're product files, so an edit can make a later update stop. Copy the file to the same path under `me/templates/` (for example `me/templates/workspace/project/project.md`) and edit the copy; `scaffold.py` uses your copy when one exists. To change one existing project, edit that project.
 
 **Copies under the old names.** Before 14 December 2026 the forms were named like your folders. `scaffold.py` skips any copy in `me/templates/` that still uses those names, and lists it each time it runs. Move each file, not its folder (moving `workspaces/{workspace}/` whole would carry `projects/{project}/` along under its old name), then delete the emptied old folders:
 

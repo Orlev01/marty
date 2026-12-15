@@ -1,6 +1,6 @@
 # Settings
 
-Your Marty settings. Read at session start and by the `tools/` scripts. Keep the `- key: value` format, one per line; anything after `#` is a comment. Personal and gitignored.
+Your Marty settings. Read at session start and by the `tools/` scripts. Keep the `- key: value` format, one per line; anything after `#` is a comment. Yours, saved with the rest of your Marty in your own repository.
 
 ## You
 
@@ -28,6 +28,7 @@ The coaching frame is the cornerman (`core/active-analogy.md`). To use your own,
 
 - memory_mode: manual            # auto = after each exchange, a background pass sends it to memory_pass_model to catch what wasn't written (needs the hook: "Hook setup" in tools/README.md) · manual = in-session writes and /marty-update only
 - memory_pass_model: claude-haiku-4-5
+- repo_sync: on                  # on = once your own repository is set up (tools/repo.py setup), Marty saves and pushes this Marty at session start and at /marty-update · off = only when you ask
 - calendar_at_session_start: on  # off = skip the calendar glance at session start
 - transcript_source_granola: ask # ask = offer recent meetings from the Granola connector · auto = pull the latest (and say so) · off = never mention
 - transcript_source_gmeet: ask    # Google Meet transcripts via Drive, same three modes

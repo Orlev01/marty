@@ -22,7 +22,7 @@ Run `python3 tools/team.py status`. With no team workspace, say in two sentences
    A project's `operating-mode.md` would set the coaching level for everyone, so a `coaching:` line there moves to `me/workspaces/{ws}.md` too.
 2. **Members.** For each person, [client] included: full name, a handle (lowercase, usually the first name), and a letter for their task IDs (usually an initial; each one different).
 3. **Plan, then apply.** Run `python3 tools/team.py init {ws} --member "handle:Full Name:L" …` and show the plan it prints: what moves where, who leads which project, and which profiles and settings go private. On [client]'s yes, run the same command with `--apply`.
-4. **A private repository.** [client] (or whoever holds the team's GitHub account) creates an empty private repository and gives each member access. Creating it is an action outside this machine, so do it only on [client]'s go. Add it with `git -C workspaces/{ws} remote add origin {url}`, then run `python3 tools/team.py sync {ws}`.
+4. **A private repository.** [client] (or whoever holds the team's GitHub account) creates an empty private repository and gives each member access. Creating it is an action outside this machine, so do it only on [client]'s go. Add it with `python3 tools/team.py remote {ws} {url}` (it checks the repository is private and reachable), then run `python3 tools/team.py sync {ws}`.
 5. **Invite.** Tell [client] what each teammate does:
    - get access to the repository;
    - in their own Marty, run `/marty-team join {url} {ws}`;
@@ -32,14 +32,14 @@ Run `python3 tools/team.py status`. With no team workspace, say in two sentences
 ## join {url} {ws}
 
 1. **Already tracking this work?** If [client] already has a workspace for this work, join under a new name first. Then move [client]'s open tasks across (`python3 tools/tasks.py move ID --to {ws}/{project}`) and archive the old workspace (`core/project-structure.md`, Workspaces). If `tasks.py lint` reports a key clash, change the key of [client]'s own workspace or project, never the team's.
-2. Run `python3 tools/team.py join {url} {ws}`. It clones the repository into `workspaces/{ws}/`, says whether `team.md` lists [client], and starts `me/workspaces/{ws}.md` for [client]'s own role, reporting, calendar, and DMs. Ask for those one at a time, all skippable.
+2. Run `python3 tools/team.py join {url} {ws}`. It clones the repository into `workspaces/{ws}/` (if [client]'s own old copy is there from before it became a team workspace, it moves that to `me/_left-behind/`: redo any unsynced edits from it in the team workspace, then delete it), leaves that folder out of [client]'s own Marty repository, says whether `team.md` lists [client], and starts `me/workspaces/{ws}.md` for [client]'s own role, reporting, calendar, and DMs. Ask for those one at a time, all skippable.
 3. If `team.md` doesn't list [client], the teammate who set it up adds [client]'s line. If the line is there but under a different name, add `- handle: {handle}` to `me/settings.md`.
 4. Run `python3 tools/tasks.py brief --workspace {ws}`, and tell [client] two things. Their tasks here go in their own files. Their profiles of teammates belong in `me/people/`, not the shared `people/`.
 
 ## sync
 
 Run `python3 tools/team.py sync` and report what teammates changed in a line or two.
-- **A conflict:** open each file it lists and show [client] both versions. Keep both, or one when it's the same thing recorded twice. Remove the marker lines, then sync again.
+- **A conflict:** open each file it lists as changed in both places and show [client] both versions. Keep both, or one when it's the same thing recorded twice. Remove the marker lines, then sync again. A file it says can't be merged line by line (deleted on one side, or not plain text) needs [client]'s call: `python3 tools/team.py resolve {ws} PATH` keeps [client]'s version, `--theirs` takes the teammate's, `--drop` lets it go.
 - **"Not synced: these changes are in a teammate's files":** those were a mistake. Undo them with the `team.py restore` command it prints, redo any of [client]'s own ticks there with `tasks.py`, then sync again. Never work around the refusal.
 - **A flagged change** (a team skill, `team.md`, a `CLAUDE.md`, a project's `config/` or `operating-mode.md`): read it, and tell [client] what it now makes every Marty do.
 

@@ -1,8 +1,8 @@
 ---
-description: First-run setup — you, your workspace, your projects, this week's tasks, then rhythm, sources, coaching, settings
+description: First-run setup — you, your workspace, your projects, this week's tasks, then rhythm, sources, coaching, your own repository, settings
 ---
 
-Set up a fresh Marty, one question at a time. Within about ten minutes the person has their workspace, their projects, and a real task list. Then come the weekly rhythm, connectors, the coaching layer, and settings. Run `/marty-onboard` (full), or `/marty-onboard {section}` to redo one section: `you` | `workspace` | `projects` | `tasks` | `people` | `rhythm` | `sources` | `coaching` | `settings`.
+Set up a fresh Marty, one question at a time. Within about ten minutes the person has their workspace, their projects, and a real task list. Then come the weekly rhythm, connectors, the coaching layer, their own repository, and settings. Run `/marty-onboard` (full), or `/marty-onboard {section}` to redo one section: `you` | `workspace` | `projects` | `tasks` | `people` | `rhythm` | `sources` | `coaching` | `repo` | `settings`.
 
 ## When this runs
 
@@ -29,7 +29,7 @@ Right after the welcome, open the paste door: "If it's easier, paste anything (y
 
 A few plain sentences:
 - Marty keeps your projects moving (tasks, meetings, weekly plans and reports) and coaches you along the way.
-- Your data is stored as plain files in `me/` and `workspaces/` on your machine, and git never commits it.
+- Your data is stored as plain files in `me/` and `workspaces/`. This Marty is your own git repository, so your data is saved in it, and in a private repository of yours if you set one up, never in the public template.
 - Like any Claude Code session, what Marty reads is sent to Anthropic's API to produce responses (and the optional memory pass sends each exchange to a small model). Check your organisation's policy before keeping work data here.
 
 ### 1. You
@@ -100,7 +100,18 @@ One short intro: "Marty also coaches. It notices what your work shows (what slip
 2. **Values.** "Name two to four principles you actually believe, in your words. When you break one, I'll name it." Follow-up if needed: "Tell me one time a value on that list cost you something." → rewrite `me/values.md`: each value in their words, one sentence on what violating it looks like, and an audit hook.
 3. **The contract.** "When I disagree with you, how do you want it: blunt and up front, or raised once and dropped? And should I coach in the moment, or save it for the weekly review?" → `disagreement: upfront` or `once` and `coaching: standard` or `light` in `me/settings.md`, plus a dated contract note in `me/me.md`.
 
-### 9. Settings, one at a time
+### 9. Your own repository
+
+Run `python3 tools/repo.py status` first, without narrating it.
+- **Not a git repository** (a downloaded ZIP, say): explain in two sentences that updates and a backup need a `git clone` of Marty, and move on.
+- **Already set up** (a fetch-only `marty`, and an `origin` that isn't the template): say so in one line and move on.
+- **Otherwise,** a few plain sentences: this Marty is theirs, one git repository with their data in it. With a private repository of their own (GitHub, GitLab, anywhere), Marty saves and pushes it at each session start and at `/marty-update`. That's a backup with full history, and the way to use Marty on a second computer. Without one, it's saved on this computer only.
+- **Work data:** if the workspace is an employer's or a client's, say to check that organisation's policy before its data goes to a repository of their own.
+- **Ask:** "Do you have, or want to make, an empty private repository for it?" Creating one is outside this machine, so they do it: completely empty (no README, `.gitignore`, or license), never GitHub's Fork or "Use this template" (a fork of a public repository is public), and a repository this computer can push to (for GitHub, `gh auth login` once, or an SSH key). Then they give the URL.
+- **With a URL:** run `python3 tools/repo.py setup --origin {url}` and show the plan. On their yes, run the same with `--apply`, then `python3 tools/repo.py sync`. Setting up the origin is their standing go for the automatic pushes; `repo_sync: off` in `me/settings.md` withdraws it.
+- **Without one:** run `python3 tools/repo.py setup`, and on their yes, `--apply`. Saves then stay on this computer. They can add a repository any time with `/marty-onboard repo`.
+
+### 10. Settings, one at a time
 
 Explain each in two or three plain sentences, ask on or off, and apply their choice as a visible edit to `me/settings.md`. Skipping keeps the default. One decision per turn, never a wall of options.
 
@@ -124,7 +135,7 @@ Only raise this if section 7 found one of these connectors; one decision covers 
 
 **Task defaults:** don't walk them. Say in one line: "Task defaults (priority P2, 'due soon' within 7 days, stale after 14 days untouched, a nudge after 5 days waiting) live in `me/settings.md`. Change them any time."
 
-### 10. The daily loop (teach, then stop)
+### 11. The daily loop (teach, then stop)
 
 The habits that make Marty compound. One line each: what it does, and when to reach for it.
 
@@ -138,7 +149,7 @@ The habits that make Marty compound. One line each: what it does, and when to re
 - `/marty-report`: a paste-ready update for your manager. It's a draft: you send it.
 - `/marty-skills`: everything else.
 
-### 11. Power tools (mention, don't demo)
+### 12. Power tools (mention, don't demo)
 
 One breath each:
 - `/marty-roadmap` maintains milestones.
@@ -147,10 +158,10 @@ One breath each:
 - Those last two run only when you type them; Marty suggests them but never starts them itself.
 - **Another Claude session:** if this Claude Code can message other sessions (`/peers` lists them), Marty can talk to one on this machine by name, to red-team a plan, split work, or get a second view. They just ask.
 
-### 12. Close
+### 13. Close
 
 Run `python3 tools/tasks.py brief` one more time and show it. Then one short paragraph:
-- what got written where
+- what got written where, and whether this Marty now saves to a repository of their own
 - which settings they chose
 - what's still a template (values or north star, if skipped)
 - that this is Marty at its least useful: task history and memory compound, so the first week is the flattest it will ever be
@@ -166,4 +177,5 @@ Then wait mode.
 - Invent values, goals, projects, tasks, or people [client] didn't state.
 - Overwrite an existing `me/` or workspace. The scaffold refuses, and re-runs edit in place.
 - Change a setting or edit `.claude/settings.local.json` without an explicit yes to that specific edit.
+- Create a repository for [client], or push anywhere but the `origin` they gave.
 - Run the full interview on an already-onboarded Marty, or on an old-layout one (that's `tools/migrate.py`).

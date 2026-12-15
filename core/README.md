@@ -2,7 +2,7 @@
 
 Marty's rulebook: how it captures tasks, opens a session, files what you tell it, and coaches. `CLAUDE.md` loads seven of these files at the start of every session; Marty reads `memory.md` and `project-structure.md` when it needs them.
 
-None of your data lives here. Your files are in `me/` and `workspaces/`, at the top of your Marty folder on your own computer. Git never commits them, so GitHub doesn't show them. The blank forms Marty copies from are in [`tools/templates/`](../tools/templates/).
+None of your data lives here. Your files are in `me/` and `workspaces/`, at the top of your Marty folder. They're saved in your own private repository, never in this template, so GitHub doesn't show them here. The blank forms Marty copies from are in [`tools/templates/`](../tools/templates/).
 
 | File | What it decides |
 |------|-----------------|
@@ -13,4 +13,4 @@ None of your data lives here. Your files are in `me/` and `workspaces/`, at the 
 | `project-structure.md` | workspaces, projects, workstreams, meetings, weeks |
 | `coaching-posture.md`, `active-analogy.md`, `skill-invocation.md` | how Marty coaches and when it pulls a skill |
 
-These files update with `git pull`. To change how Marty behaves for you, use `me/` (see [Customising](../README.md#customising)), not these files.
+These files change when you run `python3 tools/repo.py update`. To change how Marty behaves for you, use `me/` (see [Customising](../README.md#customising)), not these files.

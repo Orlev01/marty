@@ -24,7 +24,7 @@ Write everything from this conversation that isn't on disk yet, so nothing lives
      - a real disagreement and how it landed
      - Marty being wrong about [client]
 
-2. **If nothing changed**, say "Nothing to write: files are current." Stop.
+2. **If nothing changed**, say "Nothing to write: files are current." Then go to step 6.
 
 3. **Write each change to its home** (`core/memory.md`, What goes where). Each write goes to the workspace it belongs to; if that's unclear, ask.
    - Tasks → `python3 tools/tasks.py` (`add-batch` for new ones; `done`, `set`, `drop`, `note` for the rest)
@@ -44,7 +44,9 @@ Write everything from this conversation that isn't on disk yet, so nothing lives
 
 5. **Team workspaces:** if any written file is in a workspace with a `team.md`, run `python3 tools/team.py sync` so teammates get it. Report what it says about their changes in one line, and stop on a conflict to settle it with [client].
 
-6. **Report**, one line per change:
+6. **This Marty:** run `python3 tools/repo.py sync --auto`, which saves this Marty and pushes it to [client]'s own repository (it does nothing until that's set up, or with `repo_sync: off`). Mention it only if it brought in another computer's changes or stopped on a conflict.
+
+7. **Report**, one line per change:
    - "Added WEB-14: send Dana the deck (due Fri)"
    - "Done: WEB-9, WEB-11"
    - "Decision: vendor B, logged in website-refresh"

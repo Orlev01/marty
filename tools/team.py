@@ -2,8 +2,9 @@
 """Marty team tool: set up, join, check, and sync a workspace that several people's Martys share.
 
 A team workspace is an ordinary workspace folder that is also its own git repository, cloned into
-each person's Marty at workspaces/<ws>/ (Marty's own repository ignores that folder, so updating
-Marty never touches it). Its team.md lists the people, one line each:
+each person's Marty at workspaces/<ws>/. Each person's own Marty repository leaves that folder out
+(its name is in their workspaces/.gitignore), so saving or updating their Marty never touches it. Its team.md lists the
+people, one line each:
 
     ## Members
     - dana: Dana Reyes (D)      handle: their task files are tasks/dana.md; D: their task IDs' letter
@@ -23,17 +24,23 @@ teammates and their own settings for the workspace (me/workspaces/<ws>.md).
         your task lists into tasks/<you>.md (IDs unchanged), makes you the lead of each project,
         moves your profiles of teammates to me/people/ (unlinking them), moves your role,
         reporting, calendar, DMs, and coaching level to me/workspaces/WS.md, writes the repo's
-        .gitignore, runs git init, and writes team.md last. Refuses a workspace that already has
-        git history, which would be shared with it.
+        .gitignore, runs git init, leaves the folder out of your own Marty repository, and writes
+        team.md last. Refuses a workspace that already has git history, which would be shared with it.
     python3 tools/team.py join URL [WS]
         Clone a teammate's team workspace into workspaces/WS (default: the repository's name),
-        check that its team.md lists you, and start your me/workspaces/WS.md.
+        leave it out of your own Marty repository, check that its team.md lists you, and start
+        your me/workspaces/WS.md.
+    python3 tools/team.py remote WS URL [--confirm-private]
+        Point the team workspace at its shared repository, once it's checked private and reachable.
     python3 tools/team.py status [WS]
         Who you are, the people, and the repo's state.
     python3 tools/team.py sync [WS] [--no-push]
         Commit your changes (refused if they touch a teammate's files), pull, push, and say what
         teammates changed, flagging changes that steer every member's Marty (skills/, team.md,
         CLAUDE.md, a project's config/ or operating-mode.md).
+    python3 tools/team.py resolve WS PATH... [--theirs | --drop]
+        Settle a file a sync couldn't merge line by line (deleted on one side, or not plain text):
+        keep yours, take the other side's, or let it go.
     python3 tools/team.py restore WS PATH...
         Undo uncommitted changes to these files (back to the last sync; a new file is deleted).
 
@@ -80,7 +87,8 @@ def rel(p) -> str:
 def git(wsdir: Path, *args, check: bool = True, timeout: int = 120) -> subprocess.CompletedProcess:
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0")  # never hang on a password prompt
     try:
-        r = subprocess.run(["git", "-C", str(wsdir)] + list(args), capture_output=True, env=env,
+        r = subprocess.run(["git", "-c", "core.quotePath=false", "-C", str(wsdir)] + list(args),
+                           capture_output=True, env=env,
                            timeout=timeout, encoding="utf-8", errors="surrogateescape")
     except FileNotFoundError:
         raise Refuse("git isn't installed")
@@ -219,7 +227,11 @@ def plan_init(a) -> tuple:
     steps.append((f"{'add to' if gi.exists() else 'write'} {rel(gi)}: raw transcripts, ideas/, and lock and "
                   "source-state files stay on each machine", lambda: write_gitignore(gi)))
     if not (wsdir / ".git").exists():
-        steps.append((f"git init {rel(wsdir)} (its own repository, branch main)", lambda: git_init(wsdir)))
+        steps.append((f"git init {rel(wsdir)} (its own repository, branch main; none of this Marty's "
+                      "history goes with it)", lambda: git_init(wsdir)))
+    if marty_repo():
+        steps.append((f"leave {rel(wsdir)} out of this Marty's own repository from now on (it has its own)",
+                      lambda: keep_out_of_marty_repo(wsdir)))
     steps.append((f"write {rel(wsdir / 'team.md')}: " + ", ".join(f"{h} ({l})" for h, _, l in members),
                   lambda: write(wsdir / "team.md", text)))  # last: until it exists, init can run again
     return wsdir, me, steps
@@ -339,6 +351,45 @@ def git_init(wsdir: Path):
     git(wsdir, "symbolic-ref", "HEAD", "refs/heads/main")
 
 
+def marty_repo() -> bool:
+    """Is this Marty folder itself a git repository (its own, not one it happens to sit inside)?"""
+    r = git(REPO, "rev-parse", "--show-toplevel", check=False)
+    return r.returncode == 0 and Path(r.stdout.strip()).resolve() == REPO.resolve()
+
+
+def keep_out_of_marty_repo(wsdir: Path) -> list:
+    """Leave a team workspace out of this Marty's own repository: its name goes in
+    workspaces/.gitignore (a file of the person's, shared by their computers, never the product's
+    .gitignore), and if the repository tracks the folder, it's untracked (the files stay on disk).
+    Returns what it did."""
+    if not marty_repo():
+        return []
+    try:
+        relp = wsdir.relative_to(REPO)
+    except ValueError:
+        raise Refuse(f"{wsdir} isn't inside this Marty's workspaces/ folder")
+    if relp.parent != Path("workspaces"):
+        raise Refuse(f"{relp} isn't a workspace folder (workspaces/<name>)")
+    name, gi = relp.name, REPO / "workspaces" / ".gitignore"
+    have = read(gi).splitlines() if gi.exists() else []
+    did = []
+    if f"/{name}/" not in have:
+        head = [] if have else ["# Team workspaces: each is a git repository of its own, shared with the team, so it",
+                                "# isn't part of this Marty's repository (tools/team.py, tools/repo.py)."]
+        write(gi, "\n".join(have + head + [f"/{name}/"]) + "\n")
+        did.append("listed in workspaces/.gitignore, so this Marty's repository leaves it out on every computer of yours")
+    if git(REPO, "ls-files", "--", f"workspaces/{name}").stdout.strip():
+        git(REPO, "rm", "-r", "--cached", "-q", "--", f"workspaces/{name}")
+        did.append("no longer tracked by this Marty's repository (the files stay; the next "
+                   "`python3 tools/repo.py sync` records it)")
+    return did
+
+
+def listed_as_team(name: str) -> bool:
+    gi = REPO / "workspaces" / ".gitignore"
+    return gi.exists() and f"/{name}/" in read(gi).splitlines()
+
+
 def cmd_init(a) -> int:
     wsdir, me, steps = plan_init(a)
     print(f"Team workspace {a.ws}: you are {me}.")
@@ -349,8 +400,9 @@ def cmd_init(a) -> int:
         return 0
     for desc, fn in steps:
         fn()
-    print("Done. Next: create an empty private repository (GitHub or similar) that every member can reach, then:\n"
-          f"  git -C {rel(wsdir)} remote add origin <url>\n"
+    print("Done. Next: create a completely empty private repository (GitHub or similar) that every member can "
+          "reach, then:\n"
+          f"  python3 tools/team.py remote {a.ws} <url>\n"
           f"  python3 tools/team.py sync {a.ws}\n"
           f"Each teammate then runs, in their own Marty: python3 tools/team.py join <url> {a.ws}")
     return 0
@@ -363,16 +415,38 @@ def cmd_join(a) -> int:
     if not tasks.HANDLE_RE.fullmatch(ws):
         raise Refuse(f"'{ws}' isn't a usable workspace name: give one, e.g. team.py join {a.url} acme")
     dest = REPO / "workspaces" / ws
-    if dest.exists():
-        raise Refuse(f"{rel(dest)} already exists: pick another name (team.py join {a.url} <name>)")
+    if dest.exists() or dest.is_symlink():
+        if (dest / ".git").exists():
+            raise Refuse(f"{rel(dest)} is a repository already (joined before? python3 tools/team.py status {ws})")
+        kept = [f for f in dest.rglob("*") if f.is_file() and f.name not in (".tasks.lock", ".DS_Store")
+                and not f.name.endswith(".tmp")] if dest.is_dir() and not dest.is_symlink() else [dest]
+        if not kept:
+            shutil.rmtree(dest)  # only lock files and the like, left when the folder's files went
+        elif listed_as_team(ws):  # your old copy, from before it became a team workspace on another computer
+            aside = REPO / "me" / "_left-behind" / f"{ws}-{tasks.today().isoformat()}"
+            n = 2
+            while aside.exists():
+                aside = aside.with_name(f"{ws}-{tasks.today().isoformat()}-{n}")
+                n += 1
+            aside.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(dest), str(aside))
+            print(f"Your old copy of {ws} (from before it became a team workspace) is in {rel(aside)}: redo any "
+                  "changes from it in the team workspace, then delete it.")
+        else:
+            raise Refuse(f"{rel(dest)} already exists: pick another name (team.py join {a.url} <name>)")
     dest.parent.mkdir(parents=True, exist_ok=True)
-    git(dest.parent, "clone", "-q", a.url, ws, timeout=600)
+    try:
+        git(dest.parent, "clone", "-q", a.url, ws, timeout=600)
+    except Refuse:
+        shutil.rmtree(dest, ignore_errors=True)  # a clone cut short leaves nothing behind
+        raise
     if not (dest / "team.md").exists() and git(dest, "rev-parse", "-q", "--verify", "origin/main",
                                                  check=False).returncode == 0:
         git(dest, "checkout", "-q", "main")  # a remote whose default branch isn't the team's
     if not (dest / "team.md").exists():
-        print(f"warning: {rel(dest)} has no team.md, so it isn't a team workspace (cloned anyway)")
-        return 1
+        shutil.rmtree(dest, ignore_errors=True)
+        raise Refuse(f"{a.url} has no team.md, so it isn't a team workspace. Nothing was kept")
+    keep_out_of_marty_repo(dest)
     tasks._TEAM_CACHE.clear()
     team = tasks.team_of(dest)
     print(f"Joined {ws}: {rel(dest)}")
@@ -414,10 +488,61 @@ def cmd_status(a) -> int:
         head = git(wsdir, "status", "--porcelain=v1", "--branch").stdout.splitlines()
         print(f"  repo: {head[0][3:] if head else '?'}")
         remotes = git(wsdir, "remote", "-v").stdout.split()
-        print(f"  remote: {remotes[1] if len(remotes) > 1 else 'none yet (git remote add origin <url>)'}")
+        print(f"  remote: {remotes[1] if len(remotes) > 1 else 'none yet (python3 tools/team.py remote ' + c.slug + ' <url>)'}")
         changed = [l[3:] for l in head[1:]]
         if changed:
             print(f"  not synced yet ({len(changed)}): " + ", ".join(changed[:8]) + (" ..." if len(changed) > 8 else ""))
+    return 0
+
+
+def cmd_remote(a) -> int:
+    """Point a team workspace at its shared repository, after checking it's private and reachable."""
+    import repo  # noqa: PLC0415  (repo.py imports this module)
+    c = team_workspaces(a.ws)[0]
+    wsdir = c.dir
+    if not (wsdir / ".git").exists():
+        raise Refuse(f"{rel(wsdir)} isn't a git repository (python3 tools/team.py init {c.slug} sets one up)")
+    if repo.template_like(a.url):
+        raise Refuse("that's the Marty template, not the team's repository")
+    how = f"python3 tools/team.py remote {c.slug} {a.url} --confirm-private"
+    v = repo.CHECK(a.url)
+    if v == "public":
+        raise Refuse(f"{a.url} is a public repository: everything in the team workspace would be published. "
+                     "Make it private, or create a private one")
+    if v == "unknown" and repo.on_github(a.url):
+        raise Refuse(f"couldn't confirm that {a.url} is private (no network?). Nothing changed: try again")
+    if v == "unknown" and not a.confirm_private:
+        raise Refuse(f"Marty can't check whether {a.url} is private. If it is, say so: {how}")
+    if marty_repo() and any(repo.same_repo(a.url, u) for u in urls(REPO, "origin") + urls(REPO, "origin", push=True)):
+        raise Refuse("that's your own Marty's repository, which holds your private data: the team needs a "
+                     "repository of its own")
+    r = git(wsdir, "ls-remote", "--heads", a.url, check=False, timeout=60)
+    if r.returncode != 0:
+        raise Refuse(f"can't reach {a.url}: create it first (completely empty), and check every member can push "
+                     "to it (for GitHub: gh auth login once, or an SSH key)")
+    if r.stdout.strip():
+        git(wsdir, "fetch", "-q", a.url, "+refs/heads/*:refs/marty-check/*", timeout=600)
+        refs = git(wsdir, "for-each-ref", "--format=%(refname)", "refs/marty-check").stdout.split()
+        try:
+            extra = sorted({n for ref in refs for n in foreign_content(wsdir, ref)})
+        finally:
+            for ref in refs:
+                git(wsdir, "update-ref", "-d", ref, check=False)
+        if extra:
+            raise Refuse(f"{a.url} already holds other work ({', '.join(extra[:5])}): use the team's own "
+                         "repository, or a completely empty one")
+    has = "origin" in git(wsdir, "remote").stdout.split()
+    git(wsdir, "remote", "set-url" if has else "add", "origin", a.url)
+    repo.vet_origin(a.url, root=wsdir, confirmed=a.confirm_private, how=how)
+    print(f"{c.slug}: origin is {a.url}. Next: python3 tools/team.py sync {c.slug}")
+    return 0
+
+
+def cmd_resolve(a) -> int:
+    c = team_workspaces(a.ws)[0]
+    for line in resolve_paths(c.dir, a.paths, "theirs" if a.theirs else "drop" if a.drop else "keep"):
+        print(f"  {line}")
+    print(f"Then: python3 tools/team.py sync {c.slug}")
     return 0
 
 
@@ -547,6 +672,10 @@ def check_ownership(c, wsdir: Path, base: str) -> list:
             bad.append(((path,), f"{path}: a profile of {team.name(names[p.stem])} in the shared people/ "
                                  "(keep it in your me/people/)"))
             continue
+        if st[:1] == "A" and (path == "tasks.md" or re.fullmatch(r"projects/[^/]+/tasks\.md", path)):
+            bad.append(((path,), f"{path}: a shared tasks.md doesn't belong in a team workspace (tasks go in "
+                                 "tasks/<handle>.md: python3 tools/tasks.py add)"))
+            continue
         who, kind = task_owner(path)
         if who and who != me:
             if st[:1] != "M" or (kind == "task archive" and who not in tidy):
@@ -628,13 +757,107 @@ def report_incoming(wsdir: Path, before: str | None, after: str | None = None):
               + ". Read it before relying on it.")
 
 
-def conflicted(wsdir: Path) -> list:
-    return [f for f in git(wsdir, "diff", "--name-only", "--diff-filter=U").stdout.splitlines() if f]
+CONFLICT_RE = re.compile(r"^(<<<<<<<|>>>>>>>)( |$)", re.M)
+NOT_CONTENT = re.compile(r"(?i)^((readme|license|licence|copying)(\..*)?|\.gitignore|\.gitattributes)$")
 
 
-CONFLICT_HELP = ("Both versions are in each file, between <<<<<<< and >>>>>>> lines. Keep both entries "
-                 "(or one, when it's the same thing recorded twice), delete the marker lines, then run "
-                 "team.py sync again.")
+def index_conflicts(root: Path) -> dict:
+    """{path: {stage: (mode, sha)}} for each half-merged file: stage 1 the common version, 2 this
+    side's, 3 the other side's."""
+    out = {}
+    for rec in git(root, "ls-files", "-u", "-z").stdout.split("\0"):
+        if rec:
+            meta, path = rec.split("\t", 1)
+            mode, sha, stage = meta.split()
+            out.setdefault(path, {})[stage] = (mode, sha)
+    return out
+
+
+def _text_blob(root: Path, sha: str) -> bool:
+    try:
+        r = subprocess.run(["git", "-C", str(root), "cat-file", "blob", sha], capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return r.returncode == 0 and b"\0" not in r.stdout
+
+
+def line_merged(root: Path, path: str, stages: dict) -> bool:
+    """Both sides changed the same plain-text file, so git wrote both versions into it, between
+    conflict lines. Anything else (one side deleted it, a binary file, a link) needs a decision."""
+    f = root / path
+    return ("2" in stages and "3" in stages and all(stages[s][0] in ("100644", "100755") for s in ("2", "3"))
+            and f.is_file() and not f.is_symlink() and all(_text_blob(root, stages[s][1]) for s in ("2", "3")))
+
+
+def has_markers(root: Path, path: str) -> bool:
+    f = root / path
+    if f.is_symlink() or not f.is_file():
+        return False
+    return bool(CONFLICT_RE.search(f.read_bytes().decode("utf-8", "surrogateescape")))
+
+
+def waiting(root: Path) -> tuple:
+    """(files that still have conflict lines in them, files that need a decision)."""
+    ic = index_conflicts(root)
+    lines = sorted(p for p, s in ic.items() if line_merged(root, p, s) and has_markers(root, p))
+    decide = sorted(p for p, s in ic.items() if not line_merged(root, p, s))
+    return lines, decide
+
+
+def conflict_report(lines: list, decide: list, resolve: str, again: str) -> str:
+    out = []
+    if lines:
+        out.append("  changed in both places (edit each one, keep what's right, often both, and delete the "
+                   "<<<<<<< ======= >>>>>>> lines): " + ", ".join(lines))
+    if decide:
+        out.append("  can't be merged line by line (changed on one side and deleted on the other, or not plain "
+                   f"text). Keep yours: {resolve} PATH · take the other side's: {resolve} PATH --theirs · or let "
+                   f"it go: {resolve} PATH --drop. Files: " + ", ".join(decide))
+    out.append(f"  Then run {again}.")
+    return "\n".join(out)
+
+
+def resolve_paths(root: Path, paths: list, how: str) -> list:
+    """Settle half-merged files: keep this side's file as it is on disk, take 'theirs', or 'drop' it."""
+    ic = index_conflicts(root)
+    done = []
+    for raw in paths:
+        p = Path(raw)
+        try:
+            relp = (p.resolve().relative_to(root.resolve()) if p.is_absolute() else p).as_posix()
+        except ValueError:
+            raise Refuse(f"{raw} isn't inside {root}")
+        if relp not in ic:
+            raise Refuse(f"{relp} isn't waiting on a decision")
+        if how == "drop" or (how == "theirs" and "3" not in ic[relp]):
+            git(root, "rm", "-q", "-f", "--", relp)
+            done.append(f"{relp}: let go")
+        elif how == "theirs":
+            git(root, "checkout", "--theirs", "--", relp)
+            git(root, "add", "--", relp)
+            done.append(f"{relp}: took the other side's")
+        else:
+            f = root / relp
+            if not (f.exists() or f.is_symlink()):
+                raise Refuse(f"{relp} isn't on disk, so there's nothing to keep: use --theirs or --drop")
+            if has_markers(root, relp):
+                raise Refuse(f"{relp} still has <<<<<<< and >>>>>>> lines: settle them first")
+            git(root, "add", "--", relp)
+            done.append(f"{relp}: kept yours")
+    return done
+
+
+def urls(root: Path, name: str, push: bool = False) -> list:
+    r = git(root, "remote", "get-url", *(["--push"] if push else []), "--all", name, check=False)
+    return [l.strip() for l in r.stdout.splitlines() if l.strip()]
+
+
+def foreign_content(root: Path, ref: str) -> list:
+    """Files at the top of `ref` that make it more than an empty new repository (a README, a
+    licence, a .gitignore), when it shares no history with this one."""
+    if head(root) and git(root, "merge-base", "HEAD", ref, check=False).returncode == 0:
+        return []
+    return [n for n in git(root, "ls-tree", "--name-only", "-z", ref).stdout.split("\0") if n and not NOT_CONTENT.match(n)]
 
 
 def refuse_lines(wsdir: Path, ws: str, bad: list):
@@ -656,11 +879,16 @@ def pull(wsdir: Path, branch: str | None) -> tuple:
         git(wsdir, "fetch", "-q", "origin", check=False, timeout=600)
         if not branch or not head(wsdir, f"refs/remotes/origin/{branch}"):
             return True, before
+        extra = foreign_content(wsdir, f"origin/{branch}")
+        if extra:
+            raise Refuse(f"origin already holds other work ({', '.join(extra[:5])}), so it isn't this team's "
+                         f"repository. Point it at the team's own, or a completely empty one: python3 tools/team.py "
+                         f"remote {wsdir.name} <url>")
         r = git(wsdir, "merge", "--no-edit", "--allow-unrelated-histories", f"origin/{branch}", check=False)
     if r.returncode != 0:
-        bad = conflicted(wsdir)
-        if bad:
-            print("  pulled, with conflicts in: " + ", ".join(bad) + "\n  " + CONFLICT_HELP)
+        if index_conflicts(wsdir):
+            print("  pulled, with conflicts:\n" + conflict_report(*waiting(wsdir), f"python3 tools/team.py resolve "
+                                                                  f"{wsdir.name}", "team.py sync again"))
             return False, before
         raise Refuse(f"git pull: {(r.stderr or r.stdout).strip()}")
     report_incoming(wsdir, before)
@@ -684,10 +912,10 @@ def sync_one(c, push: bool) -> int:
         ok, _ = pull(wsdir, branch)
         return 0 if ok else 1
     if (wsdir / ".git" / "MERGE_HEAD").exists():  # finishing a pull that conflicted
-        left = [f for f in conflicted(wsdir)
-                if re.search(r"^(<<<<<<<|>>>>>>>)( |$)", read(wsdir / f), re.M)]
-        if left:
-            print("  still conflicted: " + ", ".join(left) + "\n  " + CONFLICT_HELP)
+        lines, decide = waiting(wsdir)
+        if lines or decide:
+            print("  still conflicted:\n" + conflict_report(lines, decide, f"python3 tools/team.py resolve {c.slug}",
+                                                             "team.py sync again"))
             return 1
         git(wsdir, "add", "-A")
         bad = check_ownership(c, wsdir, "MERGE_HEAD")
@@ -709,7 +937,7 @@ def sync_one(c, push: bool) -> int:
             git(wsdir, "commit", "-q", "-m", f"Marty sync: {me}, {tasks.today().isoformat()}")
             print(f"  committed {n} change(s) of yours")
     if not has_remote:
-        print(f"  no remote yet: git -C {rel(wsdir)} remote add origin <url>, then sync again")
+        print(f"  no remote yet: python3 tools/team.py remote {c.slug} <url>, then sync again")
         return 0
     ok, _ = pull(wsdir, branch)
     if not ok:
@@ -721,12 +949,17 @@ def sync_one(c, push: bool) -> int:
     if not ahead or not head(wsdir):
         print("  nothing to push")
         return 0
-    r = git(wsdir, "push", *([] if up else ["-u", "origin", "HEAD"]), check=False, timeout=600)
+    import repo  # noqa: PLC0415  (repo.py imports this module)
+    for u in urls(wsdir, "origin", push=True):
+        if repo.template_like(u):
+            raise Refuse(f"origin pushes to the Marty template ({u}): python3 tools/team.py remote {c.slug} <url>")
+        repo.vet_origin(u, root=wsdir, how=f"python3 tools/team.py remote {c.slug} <url> --confirm-private")
+    r = git(wsdir, "push", "-u", "origin", "HEAD", check=False, timeout=600)
     if r.returncode != 0:  # a teammate pushed meanwhile: bring their work in once more, then push
         ok, _ = pull(wsdir, branch)
         if not ok:
             return 1
-        r = git(wsdir, "push", *([] if upstream(wsdir) else ["-u", "origin", "HEAD"]), check=False, timeout=600)
+        r = git(wsdir, "push", "-u", "origin", "HEAD", check=False, timeout=600)
         if r.returncode != 0:
             raise Refuse(f"git push: {(r.stderr or r.stdout).strip()}")
     print("  pushed")
@@ -759,6 +992,18 @@ def main(argv=None) -> int:
     p.add_argument("ws", nargs="?")
     p.add_argument("--no-push", action="store_true")
     p.set_defaults(fn=cmd_sync)
+    p = sub.add_parser("remote", help="point a team workspace at its shared private repository")
+    p.add_argument("ws")
+    p.add_argument("url")
+    p.add_argument("--confirm-private", action="store_true", help="for a host Marty can't check: you've made sure it's private")
+    p.set_defaults(fn=cmd_remote)
+    p = sub.add_parser("resolve", help="settle a file a sync couldn't merge line by line")
+    p.add_argument("ws")
+    p.add_argument("paths", nargs="+")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--theirs", action="store_true", help="take the other side's version")
+    g.add_argument("--drop", action="store_true", help="let the file go")
+    p.set_defaults(fn=cmd_resolve)
     p = sub.add_parser("restore", help="undo uncommitted changes to files (back to the last sync)")
     p.add_argument("ws")
     p.add_argument("paths", nargs="+")
@@ -791,6 +1036,8 @@ def self_test() -> int:
     os.environ["MARTY_TODAY"] = "2026-12-14"
     saved_env = {k: os.environ.pop(k) for k in list(os.environ)
                  if k.startswith(("GIT_AUTHOR_", "GIT_COMMITTER_", "GIT_CONFIG"))}  # a launcher's identity
+    (tmp / "gitconfig").write_text("", encoding="utf-8")
+    os.environ.update(GIT_CONFIG_GLOBAL=str(tmp / "gitconfig"), GIT_CONFIG_NOSYSTEM="1")  # not the machine's config
     passed = failed = 0
 
     def check(name, got, want):
@@ -921,7 +1168,20 @@ def self_test() -> int:
             sh(seed, "commit", "-q", "-m", "init")
             sh(seed, "push", "-q", "origin", "main")
             subprocess.run(["git", "--git-dir", str(remote), "symbolic-ref", "HEAD", "refs/heads/main"])
-            sh(ws, "remote", "add", "origin", str(remote))
+            rc, out = run("remote", "crew", "https://github.com/Orlev01/marty.git")
+            check("remote refuses the Marty template", (rc, "template" in out), (2, True))
+            rc, out = run("remote", "crew", str(remote))
+            check("remote points the workspace at its repository",
+                  (rc, sh(ws, "remote", "get-url", "origin").stdout.strip()), (0, str(remote)))
+            busy = tmp / "busy"
+            subprocess.run(["git", "init", "-q", str(busy)], capture_output=True)
+            local_git(busy, "other")
+            (busy / "notes.md").write_text("Someone else's work.\n", encoding="utf-8")
+            sh(busy, "add", "-A")
+            sh(busy, "commit", "-q", "-m", "other")
+            rc, out = run("remote", "crew", str(busy))
+            check("remote refuses a repository holding other work", (rc, "already holds other work" in out), (2, True))
+            run("remote", "crew", str(remote))
             rc, out = run("sync", "crew")
             check("first sync merges a remote that already has a commit, then pushes",
                   (rc, "pushed" in out, (ws / "README.md").exists()), (0, True, True))
@@ -941,6 +1201,11 @@ def self_test() -> int:
             check("sync pulls a teammate's work and flags a changed team skill",
                   (rc, "projects/pilot/tasks/jo.md" in out, "STEERS EVERY MEMBER'S MARTY: skills/proposal.md" in out),
                   (0, True, True))
+            (ws / "projects" / "pilot" / "tasks.md").write_text("# Pilot\n\n## Open\n\n- [ ] PIL-9 Old style\n",
+                                                               encoding="utf-8")
+            rc, out = run("sync", "crew")
+            check("sync refuses a new shared tasks.md", (rc, "a shared tasks.md doesn't belong" in out), (2, True))
+            (ws / "projects" / "pilot" / "tasks.md").unlink()
             jo_md = ws / "projects" / "pilot" / "tasks" / "jo.md"
             jo_text = read(jo_md)
 
@@ -995,7 +1260,7 @@ def self_test() -> int:
                 fh.write("### Price (2026-12-14)\nKim's version\n")
             rc, out = run("sync", "crew")
             check("sync stops on a conflict and says how to resolve it",
-                  (rc, "conflicts in: decisions.md" in out, "<<<<<<<" in out), (1, True, True))
+                  (rc, "changed in both places" in out and "decisions.md" in out, "<<<<<<<" in out), (1, True, True))
             rc, out = run("sync", "crew")
             check("sync won't finish while markers remain", (rc, "still conflicted" in out), (1, True))
             text = read(ws / "decisions.md")
@@ -1037,6 +1302,11 @@ def self_test() -> int:
                    rc2), (2, True, 2))
             rc, out = run("join", str(remote), "crew")
             check("join refuses a workspace that already exists", rc, 2)
+            plainrepo = tmp / "plain.git"
+            subprocess.run(["git", "clone", "-q", "--bare", str(seed), str(plainrepo)], capture_output=True)
+            rc, out = run("join", str(plainrepo), "plain")
+            check("join of a repository with no team.md keeps nothing",
+                  (rc, "no team.md" in out, (tmp / "workspaces" / "plain").exists()), (2, True, False))
             rc, out = run("join", str(remote), "crew2")
             check("join clones, says who you are, and starts your own settings file",
                   (rc, (tmp / "workspaces" / "crew2" / "team.md").exists(), "you: kim (Kim Park)" in out,
@@ -1058,7 +1328,8 @@ def self_test() -> int:
         REPO = tasks.REPO = real
         tasks._SETTINGS_CACHE.clear()
         tasks._TEAM_CACHE.clear()
-        os.environ.pop("MARTY_TODAY", None)
+        for k in ("MARTY_TODAY", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"):
+            os.environ.pop(k, None)
         os.environ.update(saved_env)
     print(f"\n{passed} passed, {failed} failed")
     return 1 if failed else 0

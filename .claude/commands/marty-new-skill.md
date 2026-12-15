@@ -2,7 +2,7 @@
 description: Create a coaching skill of your own in me/skills/ and register it there (no product files change)
 ---
 
-Create a coaching skill of [client]'s own. It lives in `me/skills/`, which git never commits, so `git pull` never conflicts with it and nothing personal reaches the product files. Run: `/marty-new-skill {name}` (name optional; ask if missing).
+Create a coaching skill of [client]'s own. It lives in `me/skills/`, where template updates never reach, so they never conflict with it and nothing personal reaches the product files. Run: `/marty-new-skill {name}` (name optional; ask if missing).
 
 **A team skill** is the exception: one meant for everyone in a team workspace (a workspace with a `team.md`), such as how the team writes a proposal. Ask whether it's for [client] alone or for the team. A team skill goes in `workspaces/{ws}/skills/{category}/{name}.md`, registered in `workspaces/{ws}/skills/SKILLS.md` (same format, `# {Workspace} Skills`), and reaches teammates at the next `python3 tools/team.py sync`. It changes how every member's Marty behaves, so nothing personal goes in it, and [client] should say so to the team.
 
@@ -28,5 +28,5 @@ A skill Marty doesn't know about never fires. Marty finds the product's skills t
 
 - Create a skill from a vague topic. If the trigger can't be stated as observable signals, keep asking before writing.
 - Duplicate an existing skill. Check `SKILLS.md` and `me/skills/SKILLS.md` first; if one already covers most of it, name that skill and write the new one only for what it misses.
-- Edit product files (`skills/`, `SKILLS.md`, `CLAUDE.md`, `core/`). Contributing a skill to the product itself is a deliberate hand edit of those files, and the next `git pull` may then ask to commit or stash first (README, "Updating").
+- Edit product files (`skills/`, `SKILLS.md`, `CLAUDE.md`, `core/`). Contributing a skill to the product itself is a deliberate hand edit of those files, and a later update stops on it if the template changes the same lines (README, "Updating").
 - Touch anything in `workspaces/`, except a team skill's own two files.

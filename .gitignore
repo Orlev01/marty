@@ -10,18 +10,25 @@ CLAUDE.local.md
 .venv/
 
 # ── Your data ───────────────────────────────────────────────────────
-# Everything personal lives in me/ and workspaces/. Neither is ever committed,
-# so the product updates with `git pull` and your data never enters this repo.
-# Back them up like any important folder. To version them, give them their own
-# PRIVATE repository; never un-ignore them here (a GitHub fork of a public repo
-# is always public). No trailing slash, so even a symlink named me or workspaces
-# stays out of git. Keep them real folders, though: the memory pass won't write
-# through a symlink.
-# Maintainers: never track a file inside either folder, not even a README. A
-# tracked path lets `git pull` replace a symlinked data folder, so
-# `git ls-files me workspaces` must always print nothing.
-/me
-/workspaces
+# me/ and workspaces/ are yours, and they're NOT ignored: your Marty is your own private
+# repository, so they're committed there with everything else (python3 tools/repo.py sync).
+# The Marty template is a remote named `marty` that you only fetch from; it never sees them.
+# Keep your Marty's repository private, and never make it a GitHub fork (a fork of a public
+# repository is always public). These stay on each machine:
+.tasks.lock
+.tasks-*.tmp
+.transcript-*.tmp
+.batch*.json
+/me/.memory-pass.lock
+/me/memory-pass.log
+/me/memory-pass.debug.log
+# A team workspace (workspaces/<ws>/ with its own .git) is its own repository: tools/team.py
+# and tools/repo.py leave it out of yours by listing it in workspaces/.gitignore (a file of
+# yours, shared by your computers), never in this file.
+#
+# Maintainers: the template itself never tracks a file inside me/ or workspaces/, not even a
+# README, so in the template `git ls-files me workspaces` must always print nothing. In the
+# template's own working copy, list /me and /workspaces in .git/info/exclude.
 
 # The pre-workspaces layout stays ignored until tools/migrate.py moves it
 /memory/

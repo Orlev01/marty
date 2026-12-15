@@ -18,8 +18,8 @@ Old layout                         New layout
 
 Your personal edits to tracked product files would block `git pull`, so on an
 old checkout the script first checks that a fast-forward pull can work, then
-copies every locally modified tracked file to me/_from-old-layout/ (gitignored
-once you're on the new version), restores the originals, and pulls
+copies every locally modified tracked file to me/_from-old-layout/ (your
+data folder), restores the originals, and pulls
 (fast-forward only). Nothing is deleted or overwritten: anything it can't place
 is left where it is and listed in the report, and a name already taken in an
 _archive/ folder gets a -2 suffix.
@@ -300,7 +300,7 @@ def pre_pull(repo: Path, plan: Plan, pull: bool) -> bool:
         print(r.stdout.strip())
         if not (repo / "tools" / "tasks.py").exists() or not on_new_version(repo):
             raise SystemExit("the pull didn't bring the new version (no tools/tasks.py). If origin is your own copy, "
-                             "add the public repo as `upstream`, pull from it, then run "
+                             "add the template as a remote named `marty`, pull from it (git pull marty main), then run "
                              f"`python3 tools/migrate.py --apply ...`. Your edited files are in {BACKUP}/.")
         return True
     return False
@@ -743,7 +743,9 @@ def main(argv=None) -> int:
                "- Run `/marty-thread-review <project>` on each project: it turns the old **Open:** markers "
                "in workstreams/ into tasks and tidies the knowledge map.",
                "- Your old persistent decisions and threads are in me/. Move anything specific to one "
-               "workspace into that workspace's decisions.md / open-threads.md (`/marty-thread-review me`)."]
+               "workspace into that workspace's decisions.md / open-threads.md (`/marty-thread-review me`).",
+               "- Make this Marty your own repository, so your data is saved with history: "
+               "`python3 tools/repo.py setup --origin <url of an empty private repository>` (README, Updating)."]
     if a.apply:
         out = backup / "MIGRATION.md"
         if out.exists():  # the first report stays; later runs get their own

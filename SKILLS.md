@@ -1,6 +1,6 @@
 # Skills Registry
 
-Each skill line is the skill's own Trigger: when Marty pulls it. Knowledge skills hold general domain guidance and take [client]'s situation from `workspace.md` and `project.md`, never from the skill file. [client]'s own skills live in `me/skills/`, listed in `me/skills/SKILLS.md` (gitignored, so `git pull` never touches them).
+Each skill line is the skill's own Trigger: when Marty pulls it. Knowledge skills hold general domain guidance and take [client]'s situation from `workspace.md` and `project.md`, never from the skill file. [client]'s own skills live in `me/skills/`, listed in `me/skills/SKILLS.md` (template updates never touch them).
 
 ## inner
 
@@ -37,14 +37,14 @@ Each skill line is the skill's own Trigger: when Marty pulls it. Knowledge skill
 Slash commands: type them in Claude Code. Most of the time no command is needed: say what happened ("I'll send Dana the deck Friday", "Sam signed off the logo") and Marty captures it. Three run only when [client] types them: `/marty-reconcile`, `/marty-thread-review`, and `/marty-close-project`. Marty suggests them but never starts them.
 
 ### Getting started
-- **/marty-onboard** — First-run setup, one question at a time: you, your workspace, your projects, and what's on your plate this week (filed as tasks); then rhythm, connectors, the coaching layer, and settings. Re-run one part with `/marty-onboard {you|workspace|projects|tasks|people|rhythm|sources|coaching|settings}`.
+- **/marty-onboard** — First-run setup, one question at a time: you, your workspace, your projects, and what's on your plate this week (filed as tasks); then rhythm, connectors, the coaching layer, your own repository, and settings. Re-run one part with `/marty-onboard {you|workspace|projects|tasks|people|rhythm|sources|coaching|repo|settings}`.
 
 ### Every day
 - **/marty-task** — Capture or update tasks in plain words, with defaults for everything unsaid: `send Dana the deck by Friday`, `WEB-12 done`, `WEB-7 to Monday`.
 - **/marty-status** — What [client] owes, ranked by urgency, with project health, next milestones, and who's waiting on whom. One project, one workspace, or everything. Read-only.
 - **/marty-prep** — Before a meeting or 1:1, inside that meeting's workspace: what's owed each way, open decisions, the last conversation, a short agenda.
 - **/marty-process-transcript** — After a meeting: route the transcript to a project, save it, write the note, capture every action as a task, log decisions, update people.
-- **/marty-update** — Checkpoint, mid-session or before closing: write this conversation's unwritten tasks, decisions, workstream moves, and any coaching pattern worth keeping.
+- **/marty-update** — Checkpoint, mid-session or before closing: write this conversation's unwritten tasks, decisions, workstream moves, and any coaching pattern worth keeping, then save this Marty to [client]'s own repository.
 - **/marty-sync** — Re-read state from disk to pick up a parallel session's changes. Read-only.
 
 ### Every week
@@ -65,5 +65,5 @@ Slash commands: type them in Claude Code. Most of the time no command is needed:
 ### Ideas and utilities
 - **/marty-refine-idea** — Work an idea from `me/ideas/` (or a project's `ideas/`) through coaching to one next action.
 - **/marty-skills** — Display this registry, [client]'s own skills (`me/skills/SKILLS.md`), and team skills, by category.
-- **/marty-new-skill** — Create a skill of [client]'s own in `me/skills/`, registered in `me/skills/SKILLS.md`, or a team skill in a team workspace's `skills/`. No product file changes, so `git pull` never conflicts with it.
+- **/marty-new-skill** — Create a skill of [client]'s own in `me/skills/`, registered in `me/skills/SKILLS.md`, or a team skill in a team workspace's `skills/`. No product file changes, so template updates never conflict with it.
 - **/marty-foundations-first-explainer** — Teach a topic bottom-up, A to Z, each concept built on the last.

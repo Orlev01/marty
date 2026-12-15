@@ -1,7 +1,7 @@
 # {Skill Name}
 
 > Scaffolded by `/marty-new-skill` from `skills/_template.md`. Your own skills live in `me/skills/`
-> (gitignored, so `git pull` never touches them) and are registered by one line in `me/skills/SKILLS.md`.
+> (template updates never touch them) and are registered by one line in `me/skills/SKILLS.md`.
 > A skill added to the product itself (`skills/`) is registered in `SKILLS.md`, the skills list in
 > `CLAUDE.md`, and Skill References in `core/skill-invocation.md` instead. An unregistered skill
 > never fires. Keep the anatomy that fits (inner and outer skills use the first, knowledge skills

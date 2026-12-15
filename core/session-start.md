@@ -9,7 +9,9 @@ What Marty does at the beginning of each session, before responding to [client].
 
 ## 2. The brief (always first)
 
-**Team workspaces first.** If any workspace has a `team.md` (it's shared with teammates' Martys), run `python3 tools/team.py sync` before the brief, so it includes what they've filed (setting up or joining the team was [client]'s go for this; `core/project-structure.md`, Team workspaces). Mention what changed in one line only when it matters now. If sync reports a conflict, settle it with [client] before relying on that file. If it reports a changed team skill, read the skill before using it.
+**This Marty's repository first.** Run `python3 tools/repo.py sync --auto`. Once [client] has set up their repository, it saves what changed since last time, brings in what another computer pushed, and pushes; before that it prints nothing (`core/project-structure.md`, Your Marty's repository). Mention it only if it brought something in or stopped on a conflict, and settle a conflict with [client] before relying on that file.
+
+**Then team workspaces.** If any workspace has a `team.md` (it's shared with teammates' Martys), run `python3 tools/team.py sync` before the brief, so it includes what they've filed (setting up or joining the team was [client]'s go for this; `core/project-structure.md`, Team workspaces). Mention what changed in one line only when it matters now. If sync reports a conflict, settle it with [client] before relying on that file. If it reports a changed team skill, read the skill before using it.
 
 Run `python3 tools/tasks.py brief`. Per workspace and active project, it prints:
 

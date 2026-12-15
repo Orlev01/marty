@@ -100,6 +100,7 @@ MOVED_FROM_RE = re.compile(r"\bmoved from (?P<old>" + ID_PAT + r")\b")
 TEAM_MEMBER_RE = re.compile(r"^[-*]\s+(?P<handle>[a-z][a-z0-9-]{0,30}):\s+(?P<name>[^()\n]*?\S)\s*"
                             r"\((?P<letter>[A-Z])\)\s*$")
 HANDLE_RE = re.compile(r"[a-z][a-z0-9-]{0,30}")
+CONFLICT_RE = re.compile(r"^(<<<<<<<|>>>>>>>)( |$)")  # a git merge left both versions in the file
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 DAY_NAMES = {n: i for i, names in enumerate([
     ("mon", "monday"), ("tue", "tues", "tuesday"), ("wed", "weds", "wednesday"),
@@ -838,7 +839,15 @@ class TaskFile:
                 warn(f"{relpath(self.path)} line {line_no} has bytes that aren't UTF-8 (shown as �); "
                      "re-save the file as UTF-8")
             self.lines, self.newline, self.bom = split_text(text)
+        if self.conflicted:
+            warn(f"{relpath(self.path)} has an unsettled conflict (<<<<<<< and >>>>>>> lines), so some tasks may "
+                 "show twice: keep what's right, delete the marker lines, then run python3 tools/repo.py sync "
+                 "(python3 tools/team.py sync in a team workspace)")
         self.parse()
+
+    @property
+    def conflicted(self) -> bool:
+        return any(CONFLICT_RE.match(l) for l in self.lines)
 
     def parse(self):
         team = self.container.team
@@ -961,6 +970,9 @@ class TaskFile:
         return given
 
     def save(self):
+        if self.conflicted:
+            raise UserError(f"{relpath(self.path)} has an unsettled conflict (<<<<<<< and >>>>>>> lines): settle "
+                            "it first (keep what's right, delete the marker lines)")
         with locked(self.container):
             for t in self.assign_missing_ids():
                 ASSIGNED.append((t.id, t.title, self.container.label))
@@ -3068,6 +3080,14 @@ def self_test() -> int:
         (visa / "tasks.md").write_text("# Visa\n\n## Open\n\n- [ ] US-A1 visa form\n\n## Done\n", encoding="utf-8")
         rc, out = run("list", "--to", "visa/")
         check("outside a team, a title like 'US-A1 visa form' is still a title", "(no id) US-A1 visa form" in out, True)
+        (visa / "tasks.md").write_text("# Visa\n\n## Open\n\n<<<<<<< HEAD\n- [ ] VIS-1 Laptop\n=======\n"
+                                       "- [ ] VIS-1 Desktop\n>>>>>>> origin/main\n\n## Done\n", encoding="utf-8")
+        before = read(visa / "tasks.md")
+        rc, out = run("brief", "--workspace", "visa")
+        check("a list with conflict markers: the brief warns", (rc, "unsettled conflict" in out), (0, True))
+        rc, out = run("add", "--to", "visa/", "Another")
+        check("...and no write lands in it until it's settled",
+              (rc, "settle it first" in out, read(visa / "tasks.md") == before), (2, True, True))
     finally:
         shutil.rmtree(REPO, ignore_errors=True)
         REPO = real
