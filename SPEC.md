@@ -75,6 +75,7 @@ A **project** is work with a goal and, eventually, an end. `/marty-new-project` 
 | `status` | active · paused · done | active |
 | `health` | on track · at risk · off track | on track |
 | `owner` | me, or a name | me |
+| `lead` | in a team workspace, instead of `owner`: a member's handle | whoever created it |
 | `key` | the task-ID prefix: 1–10 capitals or digits, starting with a letter, unique across all workspaces, archived ones included | picked by `scaffold.py` |
 | `started`, `target` | dates | creation day, none |
 
@@ -90,6 +91,13 @@ A **project** is work with a goal and, eventually, an end. `/marty-new-project` 
 - **Meetings** (`meetings/` in the project, or the workspace's for one that spans projects): `/marty-process-transcript` writes the note, saves the raw transcript beside it in `meetings/transcripts/`, captures every action as a task with `src:` pointing at the note, logs decisions, and updates workstreams and people. A meeting is an event, never a workstream or thread of its own. A conversation with another Claude Code session, through Claude Code's own cross-session messaging, is filed the same way.
 - **People** (`people/` with an `index.md`): one profile per person, built from dated observations: role, relationship, what they care about and fear, history, how to engage. Session start reads the index only.
 - **Weeks** (`me/weeks/<YYYY>-W<ww>.md`): one file per person, not per workspace, because capacity is [client]'s however many workspaces there are. One focus and one cap of 3–5 priorities across all workspaces, with a section per workspace. `/marty-plan` writes the plan, `/marty-review` the review, and `/marty-report` reads only its own workspace's section.
+
+**Team workspaces.** A workspace several people share, each from their own Marty (`core/project-structure.md`, Team workspaces). It becomes its own git repository, cloned into each member's `workspaces/<ws>/`, with a `team.md` listing handles, names, and ID letters. Each project lives once, and inside it each person has their own task file (`tasks/<handle>.md`). Each Marty writes only its own person's files. The exception is ticking off or changing a task that person owns elsewhere, which changes one line. New IDs carry the writer's letter. Meeting notes carry their author's handle. Shared files are added to, and a clash surfaces as a git conflict with both versions kept. Why this layout, from research and a test on made-up data (three clones, a day of overlapping work, then headless Claude Code answering the same questions):
+- **One file per writer.** It's the move every comparable system made: GitLab's changelog, changesets, log4brains, the Beads tracker. A shared list numbered by scanning collided in the test: two different tasks got the same ID.
+- **A branch per person** hid each person's work from the others' tools, and deferred a 17-file merge.
+- **A folder per person** split a joint project across folders. Asked "what's Jo working on?", the agent missed 2 of 8 of the teammate's tasks without saying so. With each project kept once and a task file per person inside it, it found all 8.
+- **Enforcement is in code** (`tasks.py`, `team.py sync`, the memory gate). Agents don't reliably follow instructions about where to write, and a Read deny rule isn't a privacy boundary.
+- **Nothing private enters the repository**, because GitHub grants access per repository, not per folder. `me/`, profiles of teammates, raw transcripts, and the memory pass all stay out.
 
 ## 5. Tasks
 
@@ -118,7 +126,7 @@ The rules, and why:
 - **Capture on the spot,** including what others owe [client]: a task owned by someone else drives the waiting-on lists and meeting prep. Ideas and options still under discussion aren't tasks until someone commits.
 - **IDs never repeat.** A new ID is one past the highest its key has ever had, archives included. Moving a task leaves a tombstone under the old list's `## Done` (`- moved ACM-3 → WEB-15 (2026-12-14)`).
 - **Re-dating is evidence.** Moving `due` later increments `moved`, which is a coaching signal. Moving it earlier doesn't count.
-- **Nothing is deleted.** A task that no longer matters is dropped with a reason, because what was abandoned is evidence too. Done tasks older than 30 days move to `_archive/tasks-done.md`.
+- **Nothing is deleted.** A task that no longer matters is dropped with a reason, because what was abandoned is evidence too. Done tasks older than 30 days move to `_archive/tasks-done.md` (in a team workspace, each person's to `_archive/tasks-done-<handle>.md`).
 - **Writes are locked and atomic,** so parallel sessions and the memory pass never overwrite each other.
 
 `tools/tasks.py` does all of it: `add`, `add-batch` (a JSON file, for a meeting's worth of tasks), `done`, `drop`, `reopen`, `set`, `note`, `move`; the views `brief`, `list`, `show`, `person`, `week`, `milestones`, `projects`; and `lint --fix` and `archive`. A hand-edited `tasks.md` is fine: `lint --fix` assigns missing IDs and re-files closed tasks.
@@ -267,6 +275,7 @@ Most of the time no command is needed: [client] says what happened and Marty cap
 | | `/marty-sources` | See and register sources; check folder access |
 | | `/marty-reconcile` | Refresh a project from its sources and propose updates |
 | | `/marty-close-project` | Close out and archive a project |
+| | `/marty-team` | Share a workspace with teammates' Martys: set up, join, sync, check in on a teammate |
 | Ideas and utilities | `/marty-refine-idea` | Work an idea from `me/ideas/` to one next action |
 | | `/marty-skills` | Show every skill and command |
 | | `/marty-new-skill` | Create a skill of [client]'s own in `me/skills/` |
@@ -280,13 +289,14 @@ All in `tools/`, Python 3.8+, no dependencies, each with a `--self-test` that ru
 - `tasks.py`: the task engine (section 5).
 - `scaffold.py`: copies templates into place (`me`, `workspace`, `project`, `week`, `workstream`, `person`), fills placeholders, prefers `me/templates/`, never overwrites.
 - `sources.py`: lists and registers sources (folders and links), peeks at folders, reports changes in watched folders, and checks Claude Code's read access.
+- `team.py`: turns a workspace into a team workspace, joins one, shows its state, and syncs it, refusing a commit that changes a teammate's tasks or notes.
 - `save_transcript.py`: saves a meeting transcript verbatim, from a file or straight from the session log, for zero model tokens.
 - `memory_pass.py` and `memory_gate.py`: the background pass and its write gate (section 9).
 - `migrate.py`: moves an install from an older layout to this one. Dry run by default, backs up first, safe to run again.
 
 ## 13. Privacy
 
-[client]'s data is stored as plain files in `me/` and `workspaces/` on their machine, and git never commits it. Like any Claude Code session, what Marty reads is sent to Anthropic's API to produce responses (and the optional memory pass sends each exchange to a small model). Check the organisation's policy before keeping work data here. Raw transcripts sit beside their notes and are treated as sensitive. Backing up `me/` and `workspaces/` is [client]'s job, like any important folder; to version them, use a separate private repository, never a fork of the public one.
+[client]'s data is stored as plain files in `me/` and `workspaces/` on their machine, and git never commits it. Like any Claude Code session, what Marty reads is sent to Anthropic's API to produce responses (and the optional memory pass sends each exchange to a small model). Check the organisation's policy before keeping work data here. Raw transcripts sit beside their notes and are treated as sensitive. A team workspace is readable by every member, so nothing private goes there; its `.gitignore` keeps raw transcripts local, and the memory pass never writes there. Backing up `me/` and `workspaces/` is [client]'s job, like any important folder; to version them, use a separate private repository, never a fork of the public one.
 
 ## 14. Changing Marty
 
@@ -301,3 +311,4 @@ All in `tools/`, Python 3.8+, no dependencies, each with a `--self-test` that ru
 - **v1: a coach.** Marty began as a persistent professional coach built from small composable files: identity, posture, operating principles, one analogy, and inner, outer, and knowledge skills, with [client]'s values, north star, and a behavioural log anchoring the coaching.
 - **v2: missions and a console.** Significant work became structured "missions", and the design grew a schema-driven console, an agent-to-agent message bus, a hook scaffold, and a separate end-of-session command. All have since been removed or replaced: the console went unused, Claude Code's own cross-session messaging replaced the bus, and the end-of-session step folded into `/marty-update`. Onboarding, the background memory pass, and the `/marty-` command names survive from this period.
 - **v3: project manager first (December 2026).** In use, most of what Marty tracked was actions buried in narrative files, and coaching fields gated new work. v3 rebuilt the product around project management: workspaces → projects, tasks as one-line records handled by `tasks.py` and the other deterministic tools, all personal data in gitignored `me/` and `workspaces/`, and a coaching layer driven by task signals. `tools/migrate.py` moves an older install across.
+- **Team workspaces (December 2026).** Co-founders wanted to check in on each other's work without interrupting each other. A shared workspace became its own git repository, with one task file per person in each project, lettered IDs, and the rules enforced in code (section 4).

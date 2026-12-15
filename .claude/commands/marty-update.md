@@ -32,7 +32,8 @@ Write everything from this conversation that isn't on disk yet, so nothing lives
    - Workstream moved → a dated line in `workstreams/<name>.md`'s Log, plus a refreshed current-state paragraph. Update its knowledge-map row if the one-liner changed.
    - Workspace or career thread → the matching `open-threads.md` (`**Update (YYYY-MM-DD):**`)
    - Health / milestones → `project.md`, only what [client] agreed to
-   - A person → their profile (the workspace's `people/`, or `me/people/`), only what changed
+   - A person → their profile (the workspace's `people/`, or `me/people/`), only what changed. A teammate in a team workspace → `me/people/`, never the shared `people/`.
+   - In a team workspace, nothing from the coaching layer, and nothing from `me/`, goes into its files: teammates read everything there.
    - A meeting talked through in chat → offer `/marty-process-transcript` with the summary, so it gets a note in `meetings/`
    - A pattern seen more than once, a real disagreement, or Marty being wrong about [client] → `me/me.md` as a dated paragraph. Most checkpoints write nothing here.
 
@@ -41,7 +42,9 @@ Write everything from this conversation that isn't on disk yet, so nothing lives
    - Resolved decision: move to the Resolved table as `| date | decision | outcome |`.
    - Workstream: never rewrite the log. Append to it, and rewrite only the current-state paragraph.
 
-5. **Report**, one line per change:
+5. **Team workspaces:** if any written file is in a workspace with a `team.md`, run `python3 tools/team.py sync` so teammates get it. Report what it says about their changes in one line, and stop on a conflict to settle it with [client].
+
+6. **Report**, one line per change:
    - "Added WEB-14: send Dana the deck (due Fri)"
    - "Done: WEB-9, WEB-11"
    - "Decision: vendor B, logged in website-refresh"

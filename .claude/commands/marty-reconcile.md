@@ -53,7 +53,7 @@ Honor the **no-close list** in the project's `config/marty-reconcile.md` (defaul
 ## Phase 5 — Write (propose-first)
 
 `--dry-run`: emit the manifest, write nothing. Otherwise:
-- **auto**: apply directly. `python3 tools/tasks.py done ID` with a `note` citing the evidence (`tasks.py note ID "done per #channel 12-10"`).
+- **auto**: apply directly, to [client]'s own tasks only (in a team workspace, a teammate's task is theirs: note the evidence for them instead). `python3 tools/tasks.py done ID` with a `note` citing the evidence (`tasks.py note ID "done per #channel 12-10"`).
 - **propose**: present as one numbered confirm list, then apply the confirmed items: `tasks.py add-batch` for new tasks (with `src:` naming the source), `set` / `note` for changes, dated decision entries, workstream Log lines (with `(evidence: …)`). A new workstream is created with `python3 tools/scaffold.py workstream {ws}/{p} {slug} --name "…" --triggers "…" --state "…"`, which adds its knowledge-map row. Closing, renaming, or merging a workstream is flagged for `/marty-thread-review`, not done here.
 - **note**: report only, no write.
 

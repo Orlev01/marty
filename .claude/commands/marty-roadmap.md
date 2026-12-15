@@ -29,7 +29,7 @@ Also propose tagging untagged tasks that clearly deliver a milestone (`ms:M3`).
 
 ## Step 4: Apply what's confirmed
 
-Edit the milestone table in `project.md`; tag tasks with `python3 tools/tasks.py set ID ms=M3`. A milestone re-dated or cut is a decision: add a dated entry to `decisions.md` with the reason. Repeated slips are coaching evidence for `/marty-review`; don't coach here.
+In a team workspace, only the project's lead edits its milestones: if [client] doesn't lead it, turn the confirmed changes into a proposal for the lead. Otherwise, edit the milestone table in `project.md`; tag tasks with `python3 tools/tasks.py set ID ms=M3`. A milestone re-dated or cut is a decision: add a dated entry to `decisions.md` with the reason. Repeated slips are coaching evidence for `/marty-review`; don't coach here.
 
 ## Rules
 

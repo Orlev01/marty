@@ -9,6 +9,8 @@ Resolve the project from the argument. If none is given, use the project the con
 
 ## Close-out
 
+**A team project** (its workspace has a `team.md`): closing it is the lead's call (`- lead:` in `project.md`). If [client] isn't the lead, settle only [client]'s own open tasks (step 2) and tell the lead. If [client] is, each teammate settles their own open tasks first: list theirs and ask [client] to check with them. [client]'s private learnings still go to `me/`, never to the shared files, and the last step is `python3 tools/team.py sync {ws}`, which accepts the archived folder.
+
 Read the project folder first: `project.md`, `decisions.md`, `knowledge-map.md`, and the current-state paragraph of each workstream. Then run `python3 tools/tasks.py list --to {ws}/{p} --status all` and `python3 tools/tasks.py milestones --to {ws}/{p}`.
 
 1. **Reflect.** What happened against the goal, success criteria, and milestones? Delivered, killed, or abandoned? Summarise the arc in a few lines and confirm the framing with [client] before going on.

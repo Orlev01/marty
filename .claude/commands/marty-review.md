@@ -30,7 +30,7 @@ Also read:
 
 ## Step 3: Health check
 
-For each active project, compare the `health` label with the evidence: overdue P0/P1, a late milestone, a blocker, nothing moving. Where the label looks wrong, propose a change in one line with the reason. Apply only on [client]'s yes, by editing `health:` in `project.md`.
+For each active project (in a team workspace, those [client] leads; for the rest, a mismatch is something to raise with the lead), compare the `health` label with the evidence: overdue P0/P1, a late milestone, a blocker, nothing moving. Where the label looks wrong, propose a change in one line with the reason. Apply only on [client]'s yes, by editing `health:` in `project.md`.
 
 If a project's `## Goal` or `## Success Criteria` still holds its template prompt, ask once, in one line ("In one sentence, what does {project} deliver?"), and write the answer into `project.md`. It's skippable. Either way the ask goes on the Review's **Asked:** line, and a project asked about in the last four week files isn't asked again.
 

@@ -246,12 +246,28 @@ def cmd_project(a) -> list:
         target = tasks.parse_date(a.target, prefer="future")
         if not target:
             raise Refuse(f"can't read target date '{a.target}'")
+    team = tasks.team_of(wdir)
+    me = team.me if team else None
+    if team and not me:
+        raise Refuse(f"{ws} is a team workspace and its team.md doesn't list you: add yourself, or "
+                     "`- handle:` in me/settings.md")
     name = a.name or slug.replace("-", " ").title()
     values = {"Name": name, "slug": slug, "KEY": pick_key(name, a.key), "Workspace": ws_name(ws),
               "workspace": ws, "date": tasks.today().isoformat()}
     created = copy_tree(PROJ, dest, values, client_name())
     (dest / "sources" / "pulled").mkdir(parents=True, exist_ok=True)
     pm = dest / "project.md"
+    if team:  # a team project: you lead it, and your tasks go in your own file
+        if (dest / "tasks.md").exists():
+            (dest / "tasks").mkdir(exist_ok=True)
+            (dest / "tasks.md").rename(dest / "tasks" / f"{me}.md")
+            created = [dest / "tasks" / f"{me}.md" if c == dest / "tasks.md" else c for c in created]
+        if pm.exists():
+            text = pm.read_text(encoding="utf-8")
+            new = re.sub(r"^- owner:[ \t]*me\b.*$", f"- lead: {me}", text, count=1, flags=re.M)
+            if new == text and not re.search(r"^- lead:", text, re.M):
+                new = re.sub(r"^(- status:.*)$", lambda m: m.group(1) + f"\n- lead: {me}", text, count=1, flags=re.M)
+            pm.write_text(new, encoding="utf-8")
     if pm.exists() and (a.goal or target):
         text = pm.read_text(encoding="utf-8")
         goal = " ".join((a.goal or "").split())
@@ -343,6 +359,10 @@ def cmd_person(a) -> list:
     slug = slugify(a.slug)
     if "-" not in slug:
         raise Refuse("person files are firstname-lastname.md, so two people with one first name never collide")
+    team = None if me_person else tasks.team_of(base)
+    if team and (team.canon(slug) or team.canon(a.name or "")):
+        raise Refuse(f"{a.name or slug} is in {ws}'s team, and every teammate can read that workspace: keep "
+                     f"your profile of them private with: scaffold.py person me {slug}")
     dest = base / "people" / f"{slug}.md"
     if dest.exists():
         raise Refuse(f"{rel(dest)} already exists")
@@ -612,7 +632,26 @@ def self_test() -> int:
             tasks.main(["add", "--to", "website-refresh", "First", "task"])
         check("tasks.py sees the new project", buf.getvalue().split()[3], "WEB-1")
 
-        own_person = tmp / "me" / "templates" / "workspace" / "people" / "person.md"
+        run("workspace", "crew", "--name", "Crew")
+        crew = tmp / "workspaces" / "crew"
+        (crew / "team.md").write_text("- dana: Dana Reyes (D)\n- jo: Jo Lee (J)\n", encoding="utf-8")
+        rc, out = run("project", "crew", "pilot", "--name", "Pilot")
+        pdir = crew / "projects" / "pilot"
+        check("team project: you lead it, and its task list is your own file",
+              (rc, "- lead: dana" in (pdir / "project.md").read_text(), (pdir / "tasks.md").exists(),
+               (pdir / "tasks" / "dana.md").exists(), "created: workspaces/crew/projects/pilot/tasks/dana.md" in out),
+              (0, True, False, True, True))
+        rc, out = run("person", "crew", "jo-lee", "--name", "Jo Lee")
+        check("team: a teammate's profile goes in me/people, not the shared workspace",
+              (rc, "person me jo-lee" in out, (crew / "people" / "jo-lee.md").exists()), (1, True, False))
+        rc, out = run("person", "crew", "sam-client", "--name", "Sam Client")
+        check("team: a client's profile is shared as usual", rc, 0)
+        (crew / "team.md").write_text("- jo: Jo Lee (J)\n", encoding="utf-8")
+        rc, out = run("project", "crew", "other")
+        check("team project refused when team.md doesn't list you",
+              (rc, (crew / "projects" / "other").exists()), (1, False))
+
+        own_person =tmp / "me" / "templates" / "workspace" / "people" / "person.md"
         own_person.parent.mkdir(parents=True, exist_ok=True)
         own_person.write_text("# {Name}\n\nMY PERSON LAYOUT\n")
         run("person", "beta", "kai-moss", "--name", "Kai Moss")

@@ -25,9 +25,11 @@ If a project with this slug already exists in that workspace, stop and say so. N
 python3 tools/scaffold.py project {ws} {slug} --name "{Name}" [--goal "{goal}"] [--target {date}]
 ```
 
-The slug is the name lower-cased with hyphens. Pass `--goal` / `--target` only if [client] already said them. The script picks a unique task-ID key (e.g. `WEB`) and prints the files it made. The project starts `status: active`, `health: on track`, `owner: me`, `started: today`, `target: none`.
+The slug is the name lower-cased with hyphens. Pass `--goal` / `--target` only if [client] already said them. The script picks a unique task-ID key (e.g. `WEB`) and prints the files it made. The project starts `status: active`, `health: on track`, `owner: me`, `started: today`, `target: none`. In a team workspace (one with a `team.md`) it starts with `lead: {[client]'s handle}` instead of `owner: me`, and [client]'s tasks go in its `tasks/{handle}.md`; run `python3 tools/team.py sync {ws}` once it's set up, so teammates see it.
 
 ### 3. Fill what's known, one question at a time, all skippable
+
+(In a team workspace, [client] is the new project's lead, so these are theirs to set.)
 
 1. **Goal**: "In one sentence, what does this project deliver?" Write it to `## Goal` in `project.md`. Skipped: leave the prompt; `/marty-review` asks again (at most once a month).
 2. **First tasks**: "What's the next thing that has to happen, and anything else already on the list?" Capture everything with defaults in one batch into this project (`add-batch --to {ws}/{slug} --file workspaces/.batch.json`; see `core/tasks.md`), then show the lines.

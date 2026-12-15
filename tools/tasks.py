@@ -12,6 +12,12 @@ notes and move with it. Files:
     workspaces/<ws>/tasks.md                  tasks with no project
     workspaces/<ws>/projects/<p>/tasks.md     project tasks
 
+A team workspace (one with a team.md, shared by several people's Martys through git) has one file
+per person instead, tasks/<handle>.md, in the workspace and in each project. Each Marty writes only
+its own person's file, except to tick off or change a task that person owns. A new ID carries the
+writer's letter from team.md (DAT-D16), so two people never take the same one, and a task with no
+owner belongs to the person whose file it's in.
+
 Commands (run `python3 tools/tasks.py <command> -h` for options):
 
     brief                  session-start digest: overdue, due soon, waiting, stale, signals.
@@ -83,12 +89,17 @@ DATE_FIELDS = {"due", "added", "touched", "done"}
 TASK_RE = re.compile(r"^(?P<indent>[ \t]*)[-*] \[(?P<box>[ xX])\] (?P<body>.*\S)\s*$")
 # hand-typed lines that look like tasks but don't parse: "- [] x", "- [ ]x", "-[ ] x", "1. [ ] x", "+ [x] x"
 NEAR_TASK_RE = re.compile(r"^(?P<indent>[ \t]*)(?:[-*+]|\d+[.)])[ \t]*\[(?P<box>[ xXvV*/-]{0,2})\](?!\()[ \t]*(?P<body>.*?)\s*$")
-ID_RE = re.compile(r"^(?P<id>[A-Z][A-Z0-9]{0,9}-\d+)(?:\s+|$)")
+ID_PAT = r"[A-Z][A-Z0-9]{0,9}-[A-Z]?\d+"  # KEY-12, or KEY-J12 in a team workspace (J: the writer's letter)
+ID_RE = re.compile(r"^(?P<id>" + ID_PAT + r")(?:\s+|$)")
+LETTERED_ID_RE = re.compile(r"[A-Z][A-Z0-9]{0,9}-[A-Z]\d+")
 KEY_RE = re.compile(r"[A-Z][A-Z0-9]{0,9}")
 META_RE = re.compile(r"^[-*]\s+([a-z_]+):\s*(.*?)\s*(?:\s#.*)?$")
-TOMBSTONE_RE = re.compile(r"^[ \t]*[-*][ \t]+moved[ \t]+(?P<old>[A-Z][A-Z0-9]{0,9}-\d+)[ \t]+(?:→|->)[ \t]+"
-                          r"(?P<new>[A-Z][A-Z0-9]{0,9}-\d+)(?:[ \t]+\((?P<date>\d{4}-\d{2}-\d{2})\))?")
-MOVED_FROM_RE = re.compile(r"\bmoved from (?P<old>[A-Z][A-Z0-9]{0,9}-\d+)\b")
+TOMBSTONE_RE = re.compile(r"^[ \t]*[-*][ \t]+moved[ \t]+(?P<old>" + ID_PAT + r")[ \t]+(?:→|->)[ \t]+"
+                          r"(?P<new>" + ID_PAT + r")(?:[ \t]+\((?P<date>\d{4}-\d{2}-\d{2})\))?")
+MOVED_FROM_RE = re.compile(r"\bmoved from (?P<old>" + ID_PAT + r")\b")
+TEAM_MEMBER_RE = re.compile(r"^[-*]\s+(?P<handle>[a-z][a-z0-9-]{0,30}):\s+(?P<name>[^()\n]*?\S)\s*"
+                            r"\((?P<letter>[A-Z])\)\s*$")
+HANDLE_RE = re.compile(r"[a-z][a-z0-9-]{0,30}")
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 DAY_NAMES = {n: i for i, names in enumerate([
     ("mon", "monday"), ("tue", "tues", "tuesday"), ("wed", "weds", "wednesday"),
@@ -177,6 +188,101 @@ def me_aliases() -> set:
     if "-" in k and "[" not in k:
         out.add(k)
     return out
+
+
+class Team:
+    """A team workspace's people, from workspaces/<ws>/team.md: lines like `- jo: Jo Lee (J)` (a
+    handle, which names their task files; their full name; the letter their task IDs carry) under
+    `## Members`, and under `## Former members` for people who've left, whose files the team may tidy.
+    A line that doesn't read is a problem, and nobody writes until it's fixed: a member silently
+    missing would leave their files open to everyone."""
+
+    def __init__(self, path: Path, text: str):
+        self.path, self.members, self.former, self.problems = path, {}, {}, []
+        section = None
+        for n, line in enumerate(text.lstrip("\ufeff").splitlines(), 1):
+            st = line.strip()
+            if st.startswith("## "):
+                head = st[3:].strip().lower()
+                section = "former" if head.startswith("former") else "members" if head.startswith("member") else "other"
+                continue
+            if section == "other":
+                continue
+            m = TEAM_MEMBER_RE.match(st)
+            if not m:
+                if re.match(r"[-*]\s+\S+:", st):
+                    self.problems.append(f"line {n} doesn't read as a person: write `- handle: Full Name (L)`, "
+                                         "L a capital letter")
+                continue
+            h, name, letter = m.group("handle"), " ".join(m.group("name").split()), m.group("letter")
+            people = {**self.members, **self.former}
+            if h == "me":
+                self.problems.append(f"line {n}: 'me' can't be a handle")
+            elif h in people:
+                self.problems.append(f"{h} is listed twice")
+            elif any(l == letter for _, l in people.values()):
+                self.problems.append(f"letter {letter} is taken, so {h} needs another")
+            else:
+                (self.former if section == "former" else self.members)[h] = (name, letter)
+        for h in self.members:
+            for o, (name, _) in self.members.items():
+                if o != h and person_key(name).split("-")[0] == h:
+                    self.problems.append(f"handle {h} is also {name}'s first name: rename one, or "
+                                         f"'{h}' will always mean {self.members[h][0]}")
+
+    def _people(self) -> dict:
+        return {**self.members, **self.former}
+
+    def canon(self, raw) -> str | None:
+        """A person's handle from their handle, their full name, or a first name only one of them has."""
+        k = person_key(raw)
+        people = self._people()
+        if not k:
+            return None
+        if k in people:
+            return k
+        hits = [h for h, (name, _) in people.items() if person_key(name) == k]
+        if not hits and "-" not in k:
+            hits = [h for h, (name, _) in people.items() if person_key(name).split("-")[0] == k]
+        return hits[0] if len(hits) == 1 else None
+
+    @property
+    def me(self) -> str | None:
+        """Who this Marty works for: `- handle:` in me/settings.md, else the settings name."""
+        s = settings()
+        h = person_key(s.get("handle", ""))
+        if h in self.members:
+            return h
+        name = s.get("name", "")
+        h = None if "[" in name else self.canon(name)
+        return h if h in self.members else None
+
+    def name(self, handle) -> str:
+        return self._people().get(handle, (handle or "?", ""))[0]
+
+    def letter(self, handle) -> str:
+        return self._people().get(handle, ("", ""))[1]
+
+
+_TEAM_CACHE = {}
+
+
+def team_of(wsdir: Path) -> Team | None:
+    """The workspace's Team when it has a team.md, else None (a workspace one person keeps)."""
+    path = wsdir / "team.md"
+    sig = file_sig(path)
+    if sig is None:
+        return None
+    hit = _TEAM_CACHE.get(str(path))
+    if hit and hit[0] == sig:
+        return hit[1]
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    team = Team(path, text)
+    _TEAM_CACHE[str(path)] = (sig, team)
+    return team
 
 
 def today() -> dt.date:
@@ -316,17 +422,60 @@ def derive_key(name: str) -> str:
 
 
 class Container:
-    def __init__(self, kind: str, ws: str, slug: str, path: Path, archived: bool = False):
+    def __init__(self, kind: str, ws: str, slug: str, path: Path, archived: bool = False,
+                 wsdir: Path | None = None):
         self.kind, self.ws, self.slug, self.dir, self.archived = kind, ws, slug, path, archived
         meta_file = path / ("project.md" if kind == "project" else "workspace.md")
         self.meta, name = read_meta(meta_file)
         self.name = name or slug
         key = (self.meta.get("key") or "").upper()
         self.key = key if KEY_RE.fullmatch(key) else derive_key(slug)
+        self.team = team_of(wsdir or (path if kind == "workspace" else path.parent.parent))
 
     @property
     def tasks_path(self) -> Path:
+        """The list's one file. In a team workspace each person has their own (person_path), and a
+        tasks.md there is an old shared list."""
         return self.dir / "tasks.md"
+
+    def person_path(self, person: str | None) -> Path:
+        return self.dir / "tasks" / f"{person}.md" if person else self.tasks_path
+
+    def list_people(self) -> list:
+        """Whose files make up this list: [None] (the one tasks.md) outside a team. In a team, None for
+        an old shared tasks.md if one is left, then every tasks/<handle>.md, then your own even
+        before it exists."""
+        if not self.team:
+            return [None]
+        out = [None] if self.tasks_path.exists() else []
+        try:
+            names = sorted(p.stem for p in (self.dir / "tasks").iterdir()
+                           if p.suffix == ".md" and HANDLE_RE.fullmatch(p.stem) and p.is_file())
+        except OSError:
+            names = []
+        me = self.team.me
+        return out + names + ([me] if me and me not in names else [])
+
+    def write_person(self) -> str | None:
+        """Whose file a new task goes in: None outside a team, else this Marty's own person."""
+        if not self.team:
+            return None
+        if self.team.problems:
+            raise UserError(f"{relpath(self.team.path)} needs fixing before anyone writes here: "
+                            + "; ".join(self.team.problems))
+        me = self.team.me
+        if not me:
+            raise UserError(f"{self.ws} is a team workspace, and {relpath(self.team.path)} doesn't list you "
+                            "(it's matched against the name in me/settings.md): add yourself there, or "
+                            "add `- handle: <your handle>` to me/settings.md")
+        return me
+
+    def is_me(self, raw) -> bool:
+        """Does an owner or for: value name the person this Marty works for?"""
+        if self.team:
+            me = self.team.me
+            return bool(me) and self.team.canon(raw) == me
+        return person_key(raw) in me_aliases()
 
     @property
     def label(self) -> str:
@@ -355,18 +504,18 @@ def _dirs(p: Path) -> list:
 
 
 def _workspace_tree(wsdir: Path, archived: bool, include_archived: bool):
-    yield Container("workspace", wsdir.name, wsdir.name, wsdir, archived=archived)
+    yield Container("workspace", wsdir.name, wsdir.name, wsdir, archived=archived, wsdir=wsdir)
     for p in _dirs(wsdir / "projects"):
         if p.name == "_archive":
             if include_archived:
                 for a in _dirs(p):
                     if not a.name.startswith("_"):
-                        yield Container("project", wsdir.name, a.name, a, archived=True)
+                        yield Container("project", wsdir.name, a.name, a, archived=True, wsdir=wsdir)
             continue
         if p.name.startswith("_"):
             continue
-        if (p / "project.md").exists() or (p / "tasks.md").exists():
-            yield Container("project", wsdir.name, p.name, p, archived=archived)
+        if (p / "project.md").exists() or (p / "tasks.md").exists() or (p / "tasks").is_dir():
+            yield Container("project", wsdir.name, p.name, p, archived=archived, wsdir=wsdir)
 
 
 def containers(include_archived: bool = False):
@@ -431,11 +580,14 @@ class Task:
 
     @property
     def owner(self) -> str:
-        return self.fields.get("owner") or "me"
+        o = self.fields.get("owner")
+        if not o or (o.lower() == "me" and self.tf.container.team):
+            return self.tf.default_owner
+        return o
 
     @property
     def mine(self) -> bool:
-        return person_key(self.owner) in me_aliases()
+        return self.tf.container.is_me(self.owner)
 
     @property
     def status(self) -> str:
@@ -662,8 +814,9 @@ def retry(fn):
 
 
 class TaskFile:
-    def __init__(self, container: Container):
-        self.container, self.path = container, container.tasks_path
+    def __init__(self, container: Container, person: str | None = None):
+        self.container, self.person = container, person
+        self.path = container.person_path(person)
         self.newline, self.bom, self._hw = "\n", False, None
         self.sig = file_sig(self.path)
         try:
@@ -688,8 +841,48 @@ class TaskFile:
         self.parse()
 
     def parse(self):
-        self.tasks = [Task(self, s, e, ind, chk, tid, title, fields, sec)
-                      for s, e, ind, chk, tid, title, fields, sec in scan_lines(self.lines)]
+        team = self.container.team
+        self.tasks = []
+        for s, e, ind, chk, tid, title, fields, sec in scan_lines(self.lines):
+            if tid and not team and LETTERED_ID_RE.fullmatch(tid):  # outside a team, "US-A1 visa" is a title
+                tid, title = None, f"{tid} {title}".strip()
+            self.tasks.append(Task(self, s, e, ind, chk, tid, title, fields, sec))
+
+    @property
+    def writable(self) -> bool:
+        """This Marty may change any line here: a list outside a team, or its own person's file."""
+        c = self.container
+        return not c.team or (self.person is not None and self.person == c.team.me and not c.team.problems)
+
+    @property
+    def orphaned(self) -> bool:
+        """A file of someone under team.md's `## Former members`: the team keeps it, so any member may
+        change its tasks (reassign them, tick them off, move them into their own list)."""
+        c = self.container
+        return bool(c.team and self.person and self.person in c.team.former and not c.team.problems
+                    and c.team.me)
+
+    @property
+    def old_shared(self) -> bool:
+        """A tasks.md left in a team workspace from before it was shared."""
+        return bool(self.container.team and self.person is None)
+
+    @property
+    def default_owner(self) -> str:
+        """Who a task with no owner belongs to: you outside a team; in a team, the person whose file
+        it's in (an old shared list's tasks count as its project's lead's)."""
+        c = self.container
+        if not c.team:
+            return "me"
+        if self.person:
+            return self.person
+        return c.team.canon(c.meta.get("lead") or "") or "unassigned"
+
+    def whose(self) -> str:
+        c = self.container
+        if not c.team:
+            return relpath(self.path)
+        return f"{c.team.name(self.person)}'s list" if self.person else f"the old shared list {relpath(self.path)}"
 
     def heading(self, name: str) -> int | None:
         for i, line in enumerate(self.lines):
@@ -700,7 +893,8 @@ class TaskFile:
     def ensure_skeleton(self):
         if not self.lines:
             c = self.container
-            self.lines = [f"# {c.name} — Tasks", "",
+            who = f" ({c.team.name(self.person)})" if c.team and self.person else ""
+            self.lines = [f"# {c.name} — Tasks{who}", "",
                           "One line per task; only the title is required. See core/tasks.md.",
                           "", "## Open", "", "## Done", ""]
         if self.heading("open") is None:
@@ -741,17 +935,23 @@ class TaskFile:
             self.lines.insert(nxt, "")
 
     def next_id(self) -> str:
-        """One past the highest number this list's key has ever had, anywhere."""
-        key = self.container.key
+        """One past the highest number this list's key has ever had, anywhere. In a team the ID
+        carries the writer's letter (DAT-D16), and its numbers continue from the list's plain ones."""
+        c = self.container
+        letter = c.team.letter(self.person) if c.team and self.person else ""
+        prefixes = [f"{c.key}-{letter}"] + ([f"{c.key}-"] if letter else [])
         if self._hw is None:
-            self._hw = id_high_water(key, exclude=self.path)
-        here = [int(n) for n in re.findall(rf"\b{re.escape(key)}-(\d+)\b", "\n".join(self.lines))]
+            self._hw = max(id_high_water(p, exclude=self.path) for p in prefixes)
+        text = "\n".join(self.lines)
+        here = [int(n) for p in prefixes for n in re.findall(rf"\b{re.escape(p)}(\d+)\b", text)]
         n = max([self._hw] + here) + 1
         self._hw = n
-        return f"{key}-{n}"
+        return f"{prefixes[0]}{n}"
 
     def assign_missing_ids(self) -> list:
         self.parse()
+        if not self.writable:  # someone else's file: their Marty numbers it, with their letter
+            return []
         given = []
         for t in self.tasks:
             if not t.id:
@@ -772,26 +972,37 @@ class TaskFile:
         self.parse()
 
 
+def list_files(c: Container) -> list:
+    """A list's task files that have anything in them: one, or one per person in a team."""
+    return [tf for tf in (TaskFile(c, p) for p in c.list_people()) if tf.lines]
+
+
+def list_tasks(c: Container) -> list:
+    return [t for tf in list_files(c) for t in tf.tasks]
+
+
 def all_files(include_archived: bool = False):
     for c in containers(include_archived):
-        tf = TaskFile(c)
-        if tf.lines:
-            yield tf
+        yield from list_files(c)
 
 
-def id_files() -> list:
-    """Every file that can hold a task ID: each list (archived ones too) and its _archive/tasks*.md."""
-    out = []
-    for c in containers(include_archived=True):
-        out.append(c.tasks_path)
-        arch = c.dir / "_archive"
-        if arch.is_dir():
-            out += sorted(arch.glob("tasks*.md"))
+def list_paths(c: Container) -> list:
+    """Every file of a list that can hold a task ID: its task files and its _archive/tasks*.md."""
+    out = [c.person_path(p) for p in c.list_people()]
+    arch = c.dir / "_archive"
+    if arch.is_dir():
+        out += sorted(arch.glob("tasks*.md"))
     return out
 
 
-def id_high_water(key: str, exclude: Path | None = None) -> int:
-    pat = re.compile(rf"\b{re.escape(key)}-(\d+)\b")
+def id_files() -> list:
+    """Every file that can hold a task ID, in every list (archived ones too)."""
+    return [p for c in containers(include_archived=True) for p in list_paths(c)]
+
+
+def id_high_water(prefix: str, exclude: Path | None = None) -> int:
+    """The highest number after `prefix` (DAT- or DAT-D) in any file that can hold an ID."""
+    pat = re.compile(rf"\b{re.escape(prefix)}(\d+)\b")
     n = 0
     for p in id_files():
         if exclude is not None and p == exclude:
@@ -814,11 +1025,7 @@ def tombstones() -> dict:
     `moved from OLD` notes."""
     out = {}
     for c in containers():
-        files = [c.tasks_path]
-        arch = c.dir / "_archive"
-        if arch.is_dir():
-            files += sorted(arch.glob("tasks*.md"))
-        for p in files:
+        for p in list_paths(c):
             try:
                 text = p.read_text(encoding="utf-8", errors="replace")
             except OSError:
@@ -856,13 +1063,23 @@ def find(tid: str, include_closed: bool = True) -> Task:
     return hits[0]
 
 
+def theirs(t: Task, what: str = "changes") -> UserError:
+    return UserError(f"{t.id} is in {t.tf.whose()} and belongs to {t.owner}, so only their Marty {what} "
+                     "it: ask them, or add a task or a note of your own")
+
+
 def with_task(tid: str, fn):
-    """Find a task, then lock its list, re-read it, and run fn on the fresh copy."""
+    """Find a task, then lock its list, re-read it, and run fn on the fresh copy. In someone else's
+    file in a team, only a task this Marty's person owns can be changed (ticked off, re-dated, noted)."""
     t = find(tid)
-    c = t.tf.container
+    c, person = t.tf.container, t.tf.person
+    if c.team and c.team.problems:
+        raise UserError(f"{relpath(c.team.path)} needs fixing first: " + "; ".join(c.team.problems))
+    if not t.tf.writable and not t.mine and not t.tf.orphaned:
+        raise theirs(t)
 
     def attempt():
-        tf = TaskFile(c)
+        tf = TaskFile(c, person)
         fresh = [x for x in tf.tasks if (x.id or "").upper() == t.id.upper()]
         if len(fresh) != 1:
             raise UserError(f"{t.id} changed while this ran (another session?): run the command again")
@@ -907,6 +1124,23 @@ def clean_fields(fields: dict) -> dict:
     return out
 
 
+def team_names(c: Container, fields: dict, person: str | None) -> dict:
+    """In a team, owner: and for: name a member by handle (Jo, Jo Lee -> jo; me -> yours),
+    and an owner who is the file's own person is left out: a task with no owner is theirs."""
+    if not c.team:
+        return fields
+    out, me = dict(fields), c.team.me
+    for k in ("owner", "for"):
+        v = out.get(k)
+        if isinstance(v, str) and v.strip():
+            h = me if v.strip().lower() == "me" else c.team.canon(v)
+            if h:
+                out[k] = h
+    if person and out.get("owner") == person:
+        out["owner"] = None
+    return out
+
+
 def check_title(title: str, where: str = ""):
     """A title that ends in a valid field token would read back as that field: refuse it."""
     tail = split_body(title)[2]
@@ -921,12 +1155,13 @@ def add_task(c: Container, title: str, fields: dict, note: str | None = None,
     if not title:
         raise UserError("a task needs a title")
     check_title(title)
-    f = clean_fields(fields)
+    person = c.write_person()
+    f = clean_fields(team_names(c, fields, person))
     f.setdefault("added", today().isoformat())
     note = clean_text(note)
 
     def attempt():
-        tf = TaskFile(c)
+        tf = TaskFile(c, person)
         tf.ensure_skeleton()
         t = Task(tf, 0, 0, "", False, tf.next_id(), title, dict(f), "open")
         block = [t.render()] + ([f"  - {note}"] if note else [])
@@ -961,6 +1196,10 @@ def close_task(t: Task, dropped: bool, when: dt.date, reason: str | None = None)
     reason = clean_text(reason)
     if reason:
         block.append(f"{t.indent}  - dropped: {reason}")
+    if not tf.writable:  # someone else's file: ticked where it stands, so the change stays one line
+        tf.lines[t.start:t.end] = block
+        tf.save()
+        return f"{block[0].strip()}  · {tf.container.label} (in {tf.whose()})"
     del tf.lines[t.start:t.end]
     tf.ensure_skeleton()
     tf.insert_block(tf.done_insert_at(), block, pad_before=True)
@@ -976,6 +1215,10 @@ def reopen_task(t: Task) -> str:
         t.fields.pop("status")
     t.fields["touched"] = today().isoformat()
     block = [t.render()] + tf.lines[t.start + 1:t.end]
+    if not tf.writable:
+        tf.lines[t.start:t.end] = block
+        tf.save()
+        return f"{block[0].strip()}  · {tf.container.label} (in {tf.whose()})"
     del tf.lines[t.start:t.end]
     tf.ensure_skeleton()
     tf.insert_block(tf.open_insert_at(), block, pad_before=True)
@@ -1001,6 +1244,8 @@ def set_fields(t: Task, pairs: dict):
                             f"ws, ms, link, src)")
         if k == "status" and v in ("done", "dropped"):
             raise UserError(f"use `tasks.py {'done' if v == 'done' else 'drop'} {t.id}` to close a task")
+        if k in ("owner", "for") and t.tf.container.team and v.lower() not in ("none", "-", ""):
+            v = team_names(t.tf.container, {k: v}, t.tf.person).get(k) or "none"
         if v.lower() in ("none", "-", ""):
             if k == "due" and t.fields.get("due"):
                 due_msg = f"due {t.fields['due']} → none (cleared)"
@@ -1220,22 +1465,59 @@ def brief_rows(open_t: list, now: dt.date) -> list:
     return [(label, text) for label, text in rows if text]
 
 
+def in_view(t: Task) -> bool:
+    """Outside a team, every task. In a team, the ones that are yours to track: you own it, it's in
+    your own file (someone else's task there is one you're waiting on), or it's for you. Teammates'
+    own work shows as one line each in the brief, and in full with list --owner."""
+    c = t.tf.container
+    return not c.team or t.mine or t.tf.writable or c.is_me(t.fields.get("for", ""))
+
+
+def teammates(ws: Container, lists: list, now: dt.date) -> list:
+    """One line per teammate in a team workspace: their open tasks, what they're doing, and the last
+    date anything in their files changed (as of your last pull)."""
+    team, out = ws.team, []
+    me = team.me
+    if not me:
+        out.append(f"(you're not in {relpath(team.path)}: add yourself, or `- handle:` in me/settings.md)")
+    every = [t for c in lists for t in list_tasks(c)]
+    for h, (name, _) in team.members.items():
+        if h == me:
+            continue
+        theirs_ = [t for t in every if t.is_open and team.canon(t.owner) == h]
+        dates = [d for t in every if t.tf.person == h
+                 for d in (iso(t.fields.get(k, "")) for k in ("touched", "added", "done")) if d]
+        over = sum(1 for t in theirs_ if t.due and t.due < now)
+        bits = [f"{len(theirs_)} open" + (f" ({over} overdue)" if over else "")]
+        doing = [f"{t.display_id} {t.title[:50]}" for t in theirs_ if t.status == "doing"]
+        if doing:
+            bits.append("doing " + cap(doing, 2))
+        if dates:
+            bits.append(f"last update {short(max(dates))}")
+        elif not theirs_:
+            bits.append("nothing filed yet")
+        out.append(f"{name}: " + " · ".join(bits))
+    return out
+
+
 def assign_ids_everywhere() -> list:
     """Give an ID to every task line that has none, in every live list. [(id, title, label)]."""
     start = len(ASSIGNED)
     for c in list(containers()):
-        if not c.tasks_path.exists() or all(t.id for t in TaskFile(c).tasks):
-            continue
+        for person in c.list_people():
+            first = TaskFile(c, person)
+            if not first.writable or not first.path.exists() or all(t.id for t in first.tasks):
+                continue
 
-        def attempt(c=c):
-            tf = TaskFile(c)
-            if any(not t.id for t in tf.tasks):
-                tf.save()
-        try:
-            with locked(c):
-                retry(attempt)
-        except (UserError, OSError) as e:
-            warn(f"couldn't give IDs to the new tasks in {relpath(c.tasks_path)}: {e}")
+            def attempt(c=c, person=person):
+                tf = TaskFile(c, person)
+                if any(not t.id for t in tf.tasks):
+                    tf.save()
+            try:
+                with locked(c):
+                    retry(attempt)
+            except (UserError, OSError) as e:
+                warn(f"couldn't give IDs to the new tasks in {relpath(first.path)}: {e}")
     new = ASSIGNED[start:]
     del ASSIGNED[start:]
     return new
@@ -1267,17 +1549,22 @@ def cmd_brief(args) -> int:
         print(f"\n== {ws.name} ==")
         projects = [c for c in cs if c.kind == "project" and c.ws == ws.slug]
         paused = [p for p in projects if not p.active]
-        ws_open = []
+        ws_open, quiet = [], []
         for c in [p for p in projects if p.active] + [ws]:
-            tf = TaskFile(c)
-            open_t = [t for t in tf.tasks if t.is_open]
+            files = list_files(c)
+            tasks_ = [t for tf in files for t in tf.tasks if in_view(t)]
+            open_t = [t for t in tasks_ if t.is_open]
             all_open += open_t
             ws_open += open_t
-            added7 += sum(1 for t in tf.tasks if (iso(t.fields.get("added", "")) or dt.date.min) > week_ago)
-            oldest_added = min([oldest_added] + [d for d in (iso(t.fields.get("added", "")) for t in tf.tasks) if d])
-            done7 += sum(1 for t in tf.tasks if t.status == "done"
+            added7 += sum(1 for t in tasks_ if (iso(t.fields.get("added", "")) or dt.date.min) > week_ago)
+            oldest_added = min([oldest_added] + [d for d in (iso(t.fields.get("added", "")) for t in tasks_) if d])
+            done7 += sum(1 for t in tasks_ if t.status == "done"
                          and (iso(t.fields.get("done", "")) or dt.date.min) > week_ago)
             rows = brief_rows(open_t, now)
+            if c.team and c.kind == "project" and not open_t and c.team.canon(c.meta.get("lead", "")) != c.team.me:
+                lead = c.team.canon(c.meta.get("lead", ""))
+                quiet.append(f"{c.name} [{c.key}]" + (f" ({c.team.name(lead)})" if lead else ""))
+                continue  # a teammate's project with nothing of yours in it: one line below, not a block
             if c.kind == "project":
                 head = f"{c.name} [{c.key}] · {c.meta.get('health', 'on track')}"
                 tgt = iso(c.meta.get("target", ""))
@@ -1288,14 +1575,16 @@ def cmd_brief(args) -> int:
                     late = " LATE" if ms["target"] and ms["target"] < now else ""
                     when = ms["target"].isoformat() if ms["target"] else ms["target_raw"] or "no date"
                     head += f" · next {ms['id']} {ms['name']} ({when}){late}"
-                    done14 = [t for t in tf.tasks if t.status == "done"
+                    done14 = [t for t in tasks_ if t.status == "done"
                               and (iso(t.fields.get("done", "")) or dt.date.min) >= now - dt.timedelta(days=14)]
                     if ms["target"] and ms["target"] <= now + dt.timedelta(days=14) and len(done14) >= 3 \
                             and not any(t.fields.get("ms") == ms["id"] for t in done14):
                         proj_sig.append(f"{c.slug}: {len(done14)} done in 14d, none for {ms['id']} "
                                         f"({'was ' if late else ''}due {short(ms['target'])})")
-                if not tf.lines:
-                    head += " · no tasks.md yet"
+                if not files:
+                    head += " · no tasks yet" if c.team else " · no tasks.md yet"
+                elif c.team and c.meta.get("lead"):
+                    head += f" · lead {c.team.name(c.team.canon(c.meta['lead']) or c.meta['lead'])}"
             else:
                 if not open_t:
                     continue
@@ -1313,7 +1602,7 @@ def cmd_brief(args) -> int:
                 proj_sig.append(f"{c.slug if c.kind == 'project' else c.ws + '/'}: decision "
                                 f"'{title[:50]}' deferred {n}x")
             for t in open_t:
-                if t.moved >= 2:
+                if t.moved >= 2 and (not c.team or t.mine):
                     task_sig.append((0, -t.moved, f"{t.display_id} re-dated {t.moved}x"))
                 if (t.status == "waiting" or not t.mine) and t.last_activity and \
                         (now - t.last_activity).days > nudge:
@@ -1324,10 +1613,21 @@ def cmd_brief(args) -> int:
                         (now - t.last_activity).days > stale_days and t.mine:
                     days = (now - t.last_activity).days
                     task_sig.append((2, -days, f"{t.display_id} for {t.fields['for']} untouched {days}d"))
+        if quiet:
+            print(f"  Teammates' projects, nothing of yours in them: {', '.join(quiet)}")
+        if ws.team:
+            if (ws.dir / ".git" / "MERGE_HEAD").exists():
+                print("  ! an unfinished sync: a conflict is waiting in this workspace (python3 tools/team.py sync)")
+            for problem in ws.team.problems:
+                print(f"  ! team.md: {problem} (nobody can write here until it's fixed)")
+            print("  Team (one person's open tasks: tasks.py list --owner NAME --workspace "
+                  f"{ws.slug})")
+            for line in teammates(ws, [p for p in projects if p.active] + [ws], now):
+                print(f"    {line}")
         if paused:
             bits = []
             for p in paused:
-                ot = [t for t in TaskFile(p).tasks if t.is_open]
+                ot = [t for t in list_tasks(p) if t.is_open and (not p.team or t.mine)]
                 extra = []
                 over = sum(1 for t in ot if t.due and t.due < now)
                 if over:
@@ -1341,8 +1641,11 @@ def cmd_brief(args) -> int:
                                 profile_slugs([ws.slug], False))
         forms = {}  # one person, possibly written two ways (Dana, dana-reyes): count them together
         for t in ws_open:
-            if t.mine and t.fields.get("for"):
-                forms.setdefault(canon(t.fields["for"]), Counter())[t.fields["for"]] += 1
+            to = t.fields.get("for")
+            if t.mine and not to and ws.team and not t.tf.writable and t.tf.person:
+                to = ws.team.name(t.tf.person)  # a task of yours in their file: they're waiting on it
+            if t.mine and to:
+                forms.setdefault(canon(to), Counter())[to] += 1
         for k, raw in forms.items():
             one_way = len({person_key(x) for x in raw}) == 1
             owed[raw.most_common(1)[0][0] if one_way else k] += sum(raw.values())
@@ -1372,16 +1675,25 @@ def matches_filters(t: Task, args, now: dt.date, owner_match=None, for_match=Non
         return False
     if st not in ("open", "closed", "all") and t.status not in st.split(","):
         return False
+    team = t.tf.container.team
     if args.owner:
         if args.owner == "me" and not t.mine:
             return False
-        if args.owner == "others" and t.mine:
+        if args.owner == "others" and (t.mine or not in_view(t)):  # in a team: what you're waiting on
             return False
-        if args.owner not in ("me", "others") and not (owner_match or (lambda r: name_matches(r, args.owner)))(t.owner):
+        if args.owner not in ("me", "others"):
+            if team and team.canon(args.owner):
+                if team.canon(t.owner) != team.canon(args.owner):
+                    return False
+            elif not (owner_match or (lambda r: name_matches(r, args.owner)))(t.owner):
+                return False
+    if args.for_:
+        f = t.fields.get("for")
+        if team and team.canon(args.for_):
+            if not f or team.canon(f) != team.canon(args.for_):
+                return False
+        elif not (f and (for_match or (lambda r: name_matches(r, args.for_)))(f)):
             return False
-    if args.for_ and not (t.fields.get("for") and
-                          (for_match or (lambda r: name_matches(r, args.for_)))(t.fields["for"])):
-        return False
     if args.ws and t.fields.get("ws") != args.ws:
         return False
     if args.ms and t.fields.get("ms") != args.ms:
@@ -1400,7 +1712,7 @@ def matches_filters(t: Task, args, now: dt.date, owner_match=None, for_match=Non
 def selected_files(to: str | None, include_inactive: bool = False, workspace: str | None = None):
     if to:
         c = resolve_target(to)
-        return [TaskFile(c)]
+        return list_files(c) or [TaskFile(c, (c.list_people() or [None])[0])]
     if workspace and not any(c.kind == "workspace" and c.slug == workspace for c in containers()):
         raise UserError(f"no workspace '{workspace}'")
     return [tf for tf in all_files() if (include_inactive or tf.container.active)
@@ -1417,9 +1729,10 @@ def cmd_list(args) -> int:
     pool = [t for tf in files for t in tf.tasks]
     wss = scope_workspaces(files, args.workspace)
     owner_match = for_match = None
-    if args.owner and args.owner not in ("me", "others"):
+    teams = [tf.container.team for tf in files if tf.container.team]
+    if args.owner and args.owner not in ("me", "others") and not any(tm.canon(args.owner) for tm in teams):
         owner_match = resolve_person(args.owner, pool, wss, not args.workspace)[0]
-    if args.for_:
+    if args.for_ and not any(tm.canon(args.for_) for tm in teams):
         for_match = resolve_person(args.for_, pool, wss, not args.workspace)[0]
     tasks = [t for t in pool if matches_filters(t, args, now, owner_match, for_match)]
     tasks.sort(key=lambda t: (t.due is None, t.due or dt.date.max, t.pri, t.where))
@@ -1553,22 +1866,32 @@ def cmd_move(args) -> int:
     if not t.is_open:
         raise UserError(f"{t.id} is closed ({t.status}): reopen it first (tasks.py reopen {t.id}), "
                         "or leave it where it closed")
+    if t.tf.container.team and t.tf.container.team.problems:
+        raise UserError(f"{relpath(t.tf.container.team.path)} needs fixing first: "
+                        + "; ".join(t.tf.container.team.problems))
+    if not t.tf.writable and not t.tf.orphaned and not (t.tf.old_shared and t.mine):
+        raise theirs(t, "moves")  # a move rewrites the list it leaves, and that list is someone else's
     dest = resolve_target(args.to)
-    src_c = t.tf.container
-    if dest.dir == src_c.dir:
+    dest_person = dest.write_person()
+    src_c, src_person = t.tf.container, t.tf.person
+    if dest.dir == src_c.dir and dest_person == src_person:
         print(f"{t.id} is already in {dest.label}")
         return 0
     old_id = t.id
     notes = [l.strip()[2:] if l.strip().startswith("- ") else l.strip() for l in t.notes]
     fields = {k: v for k, v in t.fields.items() if k not in ("added", "touched", "moved", "done")}
-    f = clean_fields(fields)
+    if t.mine:  # yours stays yours, whatever "no owner" means where it lands
+        fields.pop("owner", None)
+    elif not fields.get("owner"):
+        fields["owner"] = t.owner
+    f = clean_fields(team_names(dest, fields, dest_person))
     f["added"] = t.fields.get("added") or today().isoformat()
     f["touched"] = today().isoformat()
     if t.fields.get("moved"):
         f["moved"] = t.fields["moved"]
 
     def write_copy():  # 1. the copy exists before the original goes: a failure leaves a duplicate, never a loss
-        tf = TaskFile(dest)
+        tf = TaskFile(dest, dest_person)
         tf.ensure_skeleton()
         nt = Task(tf, 0, 0, "", False, tf.next_id(), t.title, dict(f), "open")
         block = [nt.render()] + [f"  - {n}" for n in notes] + [f"  - {today().isoformat()}: moved from {old_id}"]
@@ -1579,7 +1902,7 @@ def cmd_move(args) -> int:
         new_id, line = retry(write_copy)
 
     def retire():  # 2. drop the original and leave a tombstone, so old_id is never handed out again
-        src = TaskFile(src_c)
+        src = TaskFile(src_c, src_person)
         for s_t in src.tasks:
             if s_t.id == old_id:
                 del src.lines[s_t.start:s_t.end]
@@ -1593,7 +1916,7 @@ def cmd_move(args) -> int:
             retry(retire)
     except (UserError, OSError) as e:
         print(f"{old_id} -> {line}  · {dest.label}")
-        raise UserError(f"copied to {new_id}, but couldn't remove {old_id} from {relpath(src_c.tasks_path)} "
+        raise UserError(f"copied to {new_id}, but couldn't remove {old_id} from {relpath(t.tf.path)} "
                         f"({e}): drop {old_id} by hand")
     print(f"{old_id} -> {line}  · {dest.label}")
     return 0
@@ -1614,7 +1937,14 @@ def cmd_person(args) -> int:
     pool = [t for tf in files for t in tf.tasks]
     wss = scope_workspaces(files, args.workspace) if args.workspace else \
         sorted(c.slug for c in containers() if c.kind == "workspace")
-    match, who = resolve_person(args.name, pool, wss, include_me=not args.workspace)
+    teams = {str(tf.container.team.path): tf.container.team for tf in files if tf.container.team}
+    known = [tm for tm in teams.values() if tm.canon(args.name)]
+    if known:  # a teammate: their handle, full name, or first name
+        tm = known[0]
+        h = tm.canon(args.name)
+        match, who = (lambda raw: bool(raw) and tm.canon(raw) == h), tm.name(h)
+    else:
+        match, who = resolve_person(args.name, pool, wss, include_me=not args.workspace)
     owns = [t for t in pool if t.is_open and not t.mine and match(t.owner)]
     owed = [t for t in pool if t.is_open and t.mine and match(t.fields.get("for"))]
     others = [t for t in pool if t.is_open and not t.mine and not match(t.owner) and match(t.fields.get("for"))]
@@ -1658,17 +1988,19 @@ def cmd_week(args) -> int:
 
     def within(field, t):
         return since <= (iso(t.fields.get(field, "")) or dt.date.min) <= now
+    lists = {}  # one entry per list, however many files it has (a team list has one per person)
     for tf in selected_files(args.to, workspace=args.workspace):
-        c = tf.container
-        done = [t for t in tf.tasks if t.status == "done" and within("done", t)]
-        dropped = [t for t in tf.tasks if t.status == "dropped" and within("done", t)]
-        added = [t for t in tf.tasks if within("added", t)]
-        slipped = [t for t in tf.tasks if t.is_open and t.due and t.due < now]
-        redated = [t for t in tf.tasks if t.is_open and t.moved >= 1 and
+        lists.setdefault(str(tf.container.dir), (tf.container, []))[1].extend(t for t in tf.tasks if in_view(t))
+    for c, tasks_ in lists.values():
+        done = [t for t in tasks_ if t.status == "done" and within("done", t)]
+        dropped = [t for t in tasks_ if t.status == "dropped" and within("done", t)]
+        added = [t for t in tasks_ if within("added", t)]
+        slipped = [t for t in tasks_ if t.is_open and t.due and t.due < now]
+        redated = [t for t in tasks_ if t.is_open and t.moved >= 1 and
                    since <= (iso(t.fields.get("touched", "")) or dt.date.min)]
         counted = {id(t) for t in done + dropped + added + redated}
-        changed = [t for t in tf.tasks if within("touched", t) and id(t) not in counted]
-        upcoming = [t for t in tf.tasks if t.is_open and t.due and now <= t.due <= now + dt.timedelta(days=7)]
+        changed = [t for t in tasks_ if within("touched", t) and id(t) not in counted]
+        upcoming = [t for t in tasks_ if t.is_open and t.due and now <= t.due <= now + dt.timedelta(days=7)]
         if not any((done, dropped, added, slipped, redated, changed, upcoming)):
             continue
         shown = True
@@ -1705,7 +2037,7 @@ def cmd_milestones(args) -> int:
         if c.kind != "project":
             continue
         ms = milestones(c)
-        tasks = TaskFile(c).tasks
+        tasks = list_tasks(c)
         print(f"{c.name} [{c.key}]  ({c.label})")
         if not ms:
             print("  (no milestones in project.md)")
@@ -1727,14 +2059,15 @@ def cmd_milestones(args) -> int:
 def cmd_projects(args) -> int:
     now = today()
     for c in containers(include_archived=args.all):
-        tf = TaskFile(c)
-        open_t = [t for t in tf.tasks if t.is_open]
+        open_t = [t for t in list_tasks(c) if t.is_open]
         over = sum(1 for t in open_t if t.due and t.due < now)
         if c.kind == "workspace":
             print(f"{c.name}  [{c.key}]  workspace {c.slug}/{' (archived)' if c.archived else ''}"
                   f" · {len(open_t)} open on its own list")
             continue
         bits = [c.status, c.meta.get("health", "on track")]
+        if c.team and c.meta.get("lead"):
+            bits.append(f"lead {c.team.name(c.team.canon(c.meta['lead']) or c.meta['lead'])}")
         tgt = c.meta.get("target")
         if tgt and tgt != "none":
             bits.append(f"target {tgt}")
@@ -1786,6 +2119,13 @@ def near_miss_lines(tf: TaskFile) -> list:
 
 def lint_report(tf: TaskFile, seen: dict, problems: list, fixing: bool):
     c, rel = tf.container, relpath(tf.path)
+    if not tf.writable:  # someone else's file in a team: only its IDs count here (a clash with yours)
+        for t in tf.tasks:
+            if t.id:
+                if t.id in seen and not fixing:
+                    problems.append(f"{rel}:{t.start + 1}: duplicate ID {t.id} (also {seen[t.id]})")
+                seen.setdefault(t.id, f"{rel}:{t.start + 1}")
+        return
     for t in tf.tasks:
         where = f"{rel}:{t.start + 1}"
         for tok in t.title.split():
@@ -1815,8 +2155,8 @@ def lint_report(tf: TaskFile, seen: dict, problems: list, fixing: bool):
                         f"{tf.lines[i].strip()[:60]}")
 
 
-def lint_fix(c: Container, keepers: dict, kept: set, fixed: list, problems: list):
-    tf = TaskFile(c)
+def lint_fix(c: Container, person: str | None, keepers: dict, kept: set, fixed: list, problems: list):
+    tf = TaskFile(c, person)
     rel = relpath(tf.path)
     tf.ensure_skeleton()
     tf.parse()  # ensure_skeleton can insert lines above tasks: refresh their line numbers
@@ -1842,6 +2182,19 @@ def lint_fix(c: Container, keepers: dict, kept: set, fixed: list, problems: list
         tf.lines[i] = f"{m.group('indent')}- [{'x' if box else ' '}] {body}"
         fixed.append(f"{rel}:{i + 1}: rewrote as a task line: {tf.lines[i].strip()[:60]}")
     tf.parse()
+    if c.team:  # owner: and for: name members by handle; your own name as owner is left out
+        for t in tf.tasks:
+            new = team_names(c, {k: t.fields.get(k) for k in ("owner", "for")}, person)
+            if any((new.get(k) or None) != (t.fields.get(k) or None) for k in ("owner", "for")):
+                for k in ("owner", "for"):
+                    if new.get(k):
+                        t.fields[k] = new[k]
+                    else:
+                        t.fields.pop(k, None)
+                t.fields = {k: t.fields[k] for k in FIELD_ORDER if t.fields.get(k)}
+                tf.lines[t.start] = t.render()
+                fixed.append(f"{t.display_id}: owner/for written as handles")
+        tf.parse()
     for t in tf.tasks:
         toks = t.title.split()
         keep_toks = []
@@ -1875,7 +2228,7 @@ def lint_fix(c: Container, keepers: dict, kept: set, fixed: list, problems: list
         else:
             reopen_task(bad)
             fixed.append(f"{label}: moved to ## Open")
-        tf = TaskFile(c)
+        tf = TaskFile(c, person)
     problems.append(f"{rel}: stopped re-filing after {limit} moves: run lint --fix again")
 
 
@@ -1896,6 +2249,15 @@ def cmd_lint(args) -> int:
     users = {}
     for c in containers():
         users.setdefault(c.key, []).append(c.label)
+        if c.team and c.kind == "workspace":
+            problems += [f"{relpath(c.team.path)}: {p}" for p in c.team.problems]
+            if not c.team.me:
+                problems.append(f"{relpath(c.team.path)} doesn't list you (matched against the name in "
+                                "me/settings.md): add yourself, or `- handle:` in me/settings.md")
+        if c.team and c.tasks_path.exists():
+            problems.append(f"{relpath(c.tasks_path)}: a shared list in a team workspace, where its tasks "
+                            f"count as {c.team.name(TaskFile(c).default_owner)}'s: move each task into its "
+                            "owner's tasks/<handle>.md")
     for k, labels in sorted(users.items()):
         if len(labels) > 1:
             problems.append(f"key {k} is used by {', '.join(labels)}: give each its own `- key:` line "
@@ -1903,10 +2265,10 @@ def cmd_lint(args) -> int:
     kept = set()
     for tf in files:
         lint_report(tf, seen, problems, args.fix)
-        if args.fix:
-            c = tf.container
+        if args.fix and tf.writable:
+            c, person = tf.container, tf.person
             with locked(c):
-                retry(lambda: lint_fix(c, keepers, kept, fixed, problems))
+                retry(lambda: lint_fix(c, person, keepers, kept, fixed, problems))
     for p in problems:
         print(f"problem: {p}")
     for f in fixed:
@@ -1916,8 +2278,12 @@ def cmd_lint(args) -> int:
     return 1 if problems and not args.fix else 0
 
 
-def archive_file(c: Container, cutoff: dt.date) -> int:
-    tf = TaskFile(c)
+def archive_path(tf: TaskFile) -> Path:
+    return tf.container.dir / "_archive" / (f"tasks-done-{tf.person}.md" if tf.person else "tasks-done.md")
+
+
+def archive_file(c: Container, person: str | None, cutoff: dt.date) -> int:
+    tf = TaskFile(c, person)
     old = [t for t in tf.tasks if t.checked and (iso(t.fields.get("done", "")) or today()) < cutoff]
     spans = [(t.start, t.end) for t in old]
     for i, line in enumerate(tf.lines):
@@ -1926,7 +2292,7 @@ def archive_file(c: Container, cutoff: dt.date) -> int:
             spans.append((i, i + 1))
     if not spans:
         return 0
-    dest = c.dir / "_archive" / "tasks-done.md"
+    dest = archive_path(tf)
     try:
         existing = dest.read_bytes().decode("utf-8", "surrogateescape")
     except FileNotFoundError:
@@ -1949,13 +2315,13 @@ def archive_file(c: Container, cutoff: dt.date) -> int:
 def cmd_archive(args) -> int:
     cutoff = today() - dt.timedelta(days=args.days)
     total = 0
-    for tf in list(all_files()):
-        c = tf.container
+    for tf in [f for f in all_files() if f.writable]:  # in a team, only your own file
+        c, person = tf.container, tf.person
         with locked(c):
-            n = retry(lambda: archive_file(c, cutoff))
+            n = retry(lambda: archive_file(c, person, cutoff))
         if n:
             total += n
-            print(f"{c.label}: archived {n} closed tasks -> {relpath(c.dir / '_archive' / 'tasks-done.md')}")
+            print(f"{c.label}: archived {n} closed tasks -> {relpath(archive_path(tf))}")
     if not total:
         print(f"nothing closed before {cutoff.isoformat()}")
     return 0
@@ -2549,6 +2915,159 @@ def self_test() -> int:
         check("week --since today: a status change is in the changed bucket",
               ("Window 2027-02-01 → 2027-02-01" in out, "changed (1): WEB-2 Approve logo (owner Sam, blocked)" in out),
               (True, True))
+
+        # ── team workspaces: a file per person, lettered IDs, and you change only what's yours
+        os.environ["MARTY_TODAY"] = "2026-12-14"
+        crew = REPO / "workspaces" / "crew"
+        pil = crew / "projects" / "pilot"
+        (pil / "tasks").mkdir(parents=True)
+        (pil / "_archive").mkdir()
+        (crew / "workspace.md").write_text("# Workspace: Crew\n\n- key: CRW\n", encoding="utf-8")
+        (crew / "team.md").write_text("# Team\n\n## Members\n\n- kim: Kim Park (K)\n- jo: Jo Lee (J)\n"
+                                      "- al: Al Diaz (A)\n", encoding="utf-8")
+        (pil / "project.md").write_text("# Project: Pilot\n\n- status: active\n- lead: kim\n- key: PIL\n\n"
+                                        "## Goal\n\nShip it.\n", encoding="utf-8")
+        (pil / "_archive" / "tasks-done.md").write_text("- [x] PIL-7 From before the team done:2026-11-01\n",
+                                                        encoding="utf-8")
+        jo_md = pil / "tasks" / "jo.md"
+        jo_md.write_text("# Pilot — Tasks (Jo Lee)\n\n## Open\n\n"
+                         "- [ ] PIL-J1 Draft the price due:2026-12-16 added:2026-12-10\n"
+                         "- [ ] PIL-J2 Send the contract for:kim added:2026-12-10\n"
+                         "- [ ] PIL-J3 Check the numbers owner:Kim status:doing added:2026-12-10\n"
+                         "- [ ] Jo's line with no ID yet added:2026-12-12\n\n## Done\n", encoding="utf-8")
+        jo_before = read(jo_md)
+        rc, out = run("add", "--to", "pilot", "Kim's", "first")
+        check("team: a new task goes in your own file, with your letter, numbered past the old plain IDs",
+              (rc, out.split()[3], "PIL-K8" in read(pil / "tasks" / "kim.md")), (0, "PIL-K8", True))
+        rc, out = run("add", "--to", "pilot", "Review", "Jo's", "draft", "--owner", "Jo", "--for", "Al Diaz")
+        check("team: owner and for name a member by handle", "owner:jo for:al" in out, True)
+        rc, out = run("add", "--to", "pilot", "Mine", "again", "--owner", "Kim Park")
+        check("team: you as owner in your own file is left blank", ("PIL-K10" in out, "owner:" in out), (True, False))
+        rc, out = run("add", "--to", "crew/", "Workspace", "one")
+        check("team: the workspace's own list is per person too",
+              (out.split()[3], (crew / "tasks" / "kim.md").exists(), (crew / "tasks.md").exists()),
+              ("CRW-K1", True, False))
+        rc, out = run("list", "--owner", "me", "--workspace", "crew")
+        check("team: your tasks, wherever they sit",
+              [x in out for x in ("PIL-J3", "PIL-K8", "PIL-K10", "CRW-K1", "PIL-J1", "PIL-J2")],
+              [True, True, True, True, False, False])
+        rc, out = run("list", "--owner", "jo", "--workspace", "crew")
+        check("team: a teammate's tasks, including ones you captured for them",
+              [x in out for x in ("PIL-J1", "PIL-J2", "PIL-K9", "PIL-J3")], [True, True, True, False])
+        rc, out = run("brief", "--workspace", "crew")
+        check("team brief: your view, then one line per teammate, and Jo's ID-less line left for Jo",
+              ("doing     PIL-J3" in out, "jo: PIL-K9" in out, "jo: PIL-J2" in out, "PIL-J1" in out,
+               "Jo Lee: 4 open · last update" in out, "Al Diaz: 0 open · nothing filed yet" in out,
+               read(jo_md) == jo_before),
+              (True, True, True, False, True, True, True))
+        rc, out = run("done", "PIL-J3")
+        lines = read(jo_md).splitlines()
+        tick = next(i for i, l in enumerate(lines) if "PIL-J3" in l)
+        check("team: you can tick your own task in a teammate's file, in place (one changed line)",
+              (rc, lines[tick].startswith("- [x] PIL-J3"), tick < lines.index("## Done"),
+               len(lines) == len(jo_before.splitlines())), (0, True, True, True))
+        rc, out = run("done", "PIL-J1")
+        check("team: a teammate's own task is theirs to change", (rc, "only their Marty" in out), (2, True))
+        rc, out = run("note", "PIL-J2", "chasing")
+        check("team: for: you doesn't make it yours", rc, 2)
+        rc, out = run("reopen", "PIL-J3")
+        lines = read(jo_md).splitlines()
+        check("team: reopening in a teammate's file stays in place too",
+              (rc, any(l.startswith("- [ ] PIL-J3") for l in lines), len(lines) == len(jo_before.splitlines())),
+              (0, True, True))
+        rc, out = run("move", "PIL-J3", "--to", "crew/")
+        check("team: moving out of a teammate's file is refused", (rc, "only their Marty moves" in out), (2, True))
+        rc, out = run("move", "PIL-K8", "--to", "crew/")
+        check("team: moving within your own files", (rc, "CRW-K2" in out,
+                                                     "moved PIL-K8 → CRW-K2" in read(pil / "tasks" / "kim.md")),
+              (0, True, True))
+        rc, out = run("show", "PIL-K9")
+        check("team: show finds a task in your file", (rc, "tasks/kim.md" in out), (0, True))
+        rc, out = run("lint")
+        check("team: lint leaves a teammate's file to them", ("jo.md" in out, "crew" in out), (False, False))
+        run("lint", "--fix")
+        check("team: lint --fix never rewrites a teammate's file", read(jo_md).count("PIL-J"), 3)
+        run("done", "PIL-K10")
+        os.environ["MARTY_TODAY"] = "2027-02-01"
+        before_jo = read(jo_md)
+        run("archive", "--days", "30")
+        check("team: archive moves only your closed tasks, to your own archive file",
+              ((pil / "_archive" / "tasks-done-kim.md").exists(), read(jo_md) == before_jo), (True, True))
+        os.environ["MARTY_TODAY"] = "2026-12-14"
+        (REPO / "me" / "settings.md").write_text("- name: Pat Doe\n", encoding="utf-8")
+        rc, out = run("add", "--to", "pilot", "Who am I")
+        check("team: a Marty whose person isn't in team.md can't write there", (rc, "doesn't list you" in out),
+              (2, True))
+        (REPO / "me" / "settings.md").write_text("- name: Pat Doe\n- handle: kim\n", encoding="utf-8")
+        rc, out = run("add", "--to", "pilot", "Handle", "set")
+        check("team: `- handle:` in settings says who you are", (rc, "PIL-K" in out), (0, True))
+        (REPO / "me" / "settings.md").write_text("- name: Kim Park\n- task_default_priority: P2\n- stale_days: 14\n",
+                                                 encoding="utf-8")
+        (pil / "tasks.md").write_text("# Pilot\n\n## Open\n\n- [ ] PIL-3 Old shared one\n\n## Done\n", encoding="utf-8")
+        (crew / "team.md").write_text("- kim: Kim Park (K)\n- jo: Jo Lee (K)\n", encoding="utf-8")
+        rc, out = run("lint")
+        check("team: lint flags a shared tasks.md and a letter used twice",
+              ("a shared list in a team workspace" in out, "letter K is taken" in out), (True, True))
+        rc, out = run("list", "--owner", "me", "--to", "pilot")
+        check("team: an old shared list's tasks count as the lead's", "PIL-3" in out, True)
+        check("a lettered ID parses", split_body("PIL-K12 Title")[0], "PIL-K12")
+        rc, out = run("add", "--to", "pilot", "Blocked", "while", "team.md", "is", "wrong")
+        check("team: a team.md problem stops every write until it's fixed", (rc, "needs fixing" in out), (2, True))
+        rc, out = run("move", "PIL-3", "--to", "pilot")
+        check("team: the lead moves their tasks out of an old shared list (once team.md is fixed)", rc, 2)
+        (crew / "team.md").write_text("## Members\n\n- kim: Kim Park (K)\n- jo: Jo Lee (J)\n\n## Former members\n\n"
+                                      "- zed: Zed Hart (Z)\n", encoding="utf-8")
+        rc, out = run("move", "PIL-3", "--to", "pilot")
+        check("team: the lead moves their tasks out of an old shared list", (rc, "PIL-K" in out), (0, True))
+        (pil / "tasks" / "zed.md").write_text("# Pilot — Tasks\n\n## Open\n\n- [ ] PIL-Z1 Left behind\n"
+                                              "- [ ] PIL-Z2 Also left\n\n## Done\n", encoding="utf-8")
+        (pil / "tasks" / "unk.md").write_text("# Pilot — Tasks\n\n## Open\n\n- [ ] PIL-U1 Unknown person's\n\n"
+                                              "## Done\n", encoding="utf-8")
+        rc1, _ = run("set", "PIL-Z1", "owner=jo")
+        rc2, out = run("move", "PIL-Z2", "--to", "pilot")
+        rc3, _ = run("done", "PIL-U1")
+        check("team: a former member's files are the team's to tidy; an unlisted person's are not",
+              (rc1, "owner:jo" in read(pil / "tasks" / "zed.md"), rc2, "moved PIL-Z2" in read(pil / "tasks" / "zed.md"),
+               rc3), (0, True, 0, True, 2))
+        for bad_line, why in (("- jo: Jo Lee (j)", "doesn't read"), ("- me: Mel Ede (M)", "can't be a handle"),
+                              ("- al: Al Diaz (A)\n- bo: Al Wong (B)", "first name")):
+            (crew / "team.md").write_text(f"## Members\n\n- kim: Kim Park (K)\n{bad_line}\n", encoding="utf-8")
+            rc, out = run("lint")
+            check(f"team: lint reports a team.md line that {why}", why in out, True)
+        (crew / "team.md").write_text("## Members\n\n- kim: Kim Park (K)\n- jo: Jo Lee (J)\n", encoding="utf-8")
+        rc, out = run("list", "--owner", "Jo Lee", "--workspace", "crew")
+        rc2, out2 = run("person", "Jo Lee", "--workspace", "crew")
+        check("team: a teammate is found by full name too", ("PIL-J1" in out, "They own" in out2, "PIL-J1" in out2),
+              (True, True, True))
+        rc, out = run("list", "--owner", "others", "--workspace", "crew")
+        check("team: --owner others is what you're waiting on, not a teammate's whole list",
+              ("PIL-K9" in out, "PIL-J2" in out, "PIL-J1" in out), (True, True, False))
+        rc, out = run("projects")
+        check("team: projects shows each project's lead", "lead Kim Park" in out, True)
+        run("add", "--to", "pilot", "Ours", "--owner", "Jo")
+        (pil / "tasks" / "kim.md").write_text(read(pil / "tasks" / "kim.md").replace("owner:jo", "owner:Jo-Lee", 1),
+                                              encoding="utf-8")
+        rc, out = run("lint", "--fix")
+        check("team: lint --fix writes owners as handles in your own file",
+              ("owner:Jo-Lee" in read(pil / "tasks" / "kim.md"), "written as handles" in out), (False, True))
+        rc, out = run("set", "PIL-J3", "due=fri")
+        rc, out = run("brief", "--workspace", "crew")
+        check("team brief: a task of yours in a teammate's file counts as owed to them", "Jo Lee (1)" in out, True)
+        side = crew / "projects" / "side"
+        (side / "tasks").mkdir(parents=True)
+        (side / "project.md").write_text("# Project: Side\n\n- status: active\n- lead: jo\n- key: SID\n", encoding="utf-8")
+        (side / "tasks" / "jo.md").write_text("## Open\n\n- [ ] SID-J1 Jo's alone added:2026-12-10\n\n## Done\n",
+                                              encoding="utf-8")
+        rc, out = run("brief", "--workspace", "crew")
+        check("team brief: a teammate's project with nothing of yours is one line, not a block",
+              ("Teammates' projects, nothing of yours in them: Side [SID] (Jo Lee)" in out, "Side [SID] · on track" in out),
+              (True, False))
+        visa = REPO / "workspaces" / "visa"
+        visa.mkdir()
+        (visa / "workspace.md").write_text("# Workspace: Visa\n\n- key: VIS\n", encoding="utf-8")
+        (visa / "tasks.md").write_text("# Visa\n\n## Open\n\n- [ ] US-A1 visa form\n\n## Done\n", encoding="utf-8")
+        rc, out = run("list", "--to", "visa/")
+        check("outside a team, a title like 'US-A1 visa form' is still a title", "(no id) US-A1 visa form" in out, True)
     finally:
         shutil.rmtree(REPO, ignore_errors=True)
         REPO = real

@@ -20,7 +20,7 @@ Create a workspace: the ongoing area of [client]'s life that holds projects, peo
 4. **Two optional questions, one at a time, each skippable.** Write each answer into `workspace.md` as it lands:
    - "What's your role there, and who do you report to?" → the role section of `workspace.md`; set `report_to:` under Reporting to the manager's name.
    - "Who are the two or three people who matter most to your work there?" → for each one: `python3 tools/scaffold.py person {slug} {firstname-lastname} --name "{Full Name}" --role "{role}"`, and a link under **Key People**. A first name only is fine to ask about; files always use first and last name.
-5. **Next.** Offer to create the first project here (`/marty-new-project`), or to capture what's on [client]'s plate in this workspace as tasks right now.
+5. **Next.** Offer to create the first project here (`/marty-new-project`), or to capture what's on [client]'s plate in this workspace as tasks right now. If teammates who run Marty will share it, mention `/marty-team setup {slug}`.
 
 ## Output
 

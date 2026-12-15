@@ -36,7 +36,7 @@ workspaces/
 
 **Lists are files; things with their own pages are folders.** A workspace or project keeps each list in one file (tasks, decisions, open threads, sources) next to its `workspace.md` or `project.md`. People, projects, meetings and workstreams each get a page of their own, so each kind has a folder. A project's `sources/` is a folder because `/marty-reconcile` keeps pulled snapshots and state beside the registry; a workspace only lists what's registered, so `sources.md` is one file.
 
-Nothing in `me/` or `workspaces/` belongs to the product, so `git pull` never touches them, either can be its own private git repository, and GitHub doesn't show them. Their blank forms are in `tools/templates/`.
+Nothing in `me/` or `workspaces/` belongs to the product, so `git pull` never touches them, either can be its own private git repository, and GitHub doesn't show them. Their blank forms are in `tools/templates/`. A workspace can also be shared with other people's Martys (Team workspaces, below).
 
 A new project starts with `project.md`, `tasks.md`, `decisions.md`, `knowledge-map.md`, and `sources/`. Everything from `workstreams/` down appears when it's needed (see `tools/templates/workspace/project/_README.md`).
 
@@ -49,7 +49,36 @@ A workspace is an ongoing area of [client]'s life that holds projects and has no
 - **One workspace:** Marty never asks which one. Commands and the task tool default to it.
 - **Several:** each one is a boundary. Never use one workspace's people, notes, or tasks in output meant for another (a report, a draft, meeting prep). The session brief and the week plan cover all of them because they're for [client] alone.
 - **People belong to a workspace** (`workspaces/<ws>/people/`). Someone [client] works with in two workspaces gets a profile in each, so nothing crosses the boundary. `me/people/` is for someone tied to no single workspace (a mentor, a former manager).
-- **Leaving a workspace** (a new job, a finished client) archives it: `/marty-close-project` each live project, then move the folder to `workspaces/_archive/<ws>/`. Lasting lessons are promoted to `me/` first.
+- **Leaving a workspace** (a new job, a finished client; for a team workspace, see Team workspaces below) archives it: `/marty-close-project` each live project, then move the folder to `workspaces/_archive/<ws>/`. Lasting lessons are promoted to `me/` first.
+
+## Team workspaces
+
+A workspace several people share, each from their own Marty: co-founders, a small team. It keeps the usual layout, becomes its own git repository (everyone needs git and access to one private repository), and is cloned into each member's Marty at `workspaces/<ws>/`. Marty's own repository ignores that folder, so updating Marty never touches the team's data. `/marty-team` sets one up, joins one, and checks in on teammates.
+
+```
+workspaces/<ws>/                      its own git repository, cloned by every member
+  team.md                             `- jo: Jo Lee (J)` under Members (or Former members): handle, full name, ID letter
+  workspace.md  decisions.md  open-threads.md  sources.md  people/  skills/     shared, one copy each
+  tasks/<handle>.md                   each person's tasks that belong to no project
+  projects/<p>/
+    project.md                        `- lead: <handle>`: who keeps its goal and milestones current
+    tasks/<handle>.md                 each person's tasks in the project
+    meetings/{type}-{label}-{date}-{handle}.md                   filed once, by whoever files it first
+```
+
+The rules. The tools enforce them, because an instruction alone doesn't reliably hold. They stop mistakes between people who trust each other, not a determined teammate: anyone with the repository can rewrite it, and a change to `team.md` is flagged to everyone at their next sync.
+
+- **You write only your own files**: your `tasks/<handle>.md` files, and the notes and reports you filed, whose names end in `-<your handle>` (`group-pricing-2026-12-14-dana.md`; a second one the same day is `…-2026-12-14-2-dana.md`). The one exception is a task you own that sits in someone else's file: you can tick it off, re-date it, or note it, and only its lines change. `tasks.py` refuses anything else, and `python3 tools/team.py sync` refuses to commit it (`team.py restore` undoes such a change). Never edit a teammate's file by hand: a refusal is the answer.
+- **In the files, owners are handles.** A task with no owner belongs to the person whose file it's in. Keep saying "me" and teammates' names: `tasks.py` writes handles (`owner:jo`) and never writes `me`. A task you capture for a teammate stays in your own file with their handle, and your brief shows it as one you're waiting on. New IDs carry the writer's letter (`DAT-J12`), so two people never take the same one.
+- **Everything else is shared, and edited in place in small edits**: `workspace.md`, decisions, open threads, workstreams, `knowledge-map.md`, client profiles, sources, evidence, team skills. Git merges edits to different lines. When two people change the same spot, `team.py sync` stops and shows both versions: keep both, or one when it's the same thing recorded twice. Each project's lead keeps its `project.md` current (goal, target, health, milestones); for a project [client] doesn't lead, propose those changes to its lead.
+- **Each meeting is filed once.** `/marty-process-transcript` syncs first and checks the project's `meetings/`. If a teammate already filed the meeting, you add only your own tasks.
+- **Nothing private goes in.** Everyone with the repository can read every file in it, whatever the file is called. Your `me/` stays outside it, and so do your profiles of teammates (in `me/people/`; `team.py sync` refuses one in the shared `people/`): a team workspace's `people/` holds clients and partners. Its `.gitignore` keeps raw transcripts, `ideas/`, and source state on each person's machine. The background memory pass never writes to a team workspace, because it reads private conversations.
+- **Your own settings for the workspace** live in `me/workspaces/<ws>.md`, not in its shared files, because a teammate's Marty would read them as its own person's: your role and who you report to, the `report_to` for `/marty-report`, your calendar and DMs, and a coaching level for this workspace (in place of an `operating-mode.md` line). `team.py init` moves them there, and `join` starts the file.
+- **When it syncs.** `python3 tools/team.py sync` runs at session start, after capturing or changing tasks there, after `/marty-process-transcript` files a meeting, and at `/marty-update`. It commits your changes, pulls, pushes, and says what teammates changed. It flags a change to anything that steers every member's Marty: a team skill, `team.md`, a `CLAUDE.md`, a project's `config/` or `operating-mode.md`. Setting up or joining a team workspace is [client]'s standing go for it to push. It commits every file in the folder, so nothing goes there [client] wouldn't show the team. Run git in the folder only through `team.py`.
+- **Team skills** live in the workspace's `skills/`, listed in `skills/SKILLS.md`, and apply only to that workspace's work.
+- **Folder sources are per machine.** A folder one person registers is a path on their computer, so it shows as missing for everyone else. Share material as links, or in the repository.
+- **Closing a team project** is its lead's call. Each member settles their own open tasks (done, dropped, or moved), then the lead archives the folder, which `team.py sync` accepts.
+- **Leaving the team.** Move or hand over your open tasks, move your line in `team.md` from Members to Former members, sync, then delete your copy of the folder. Never close the team's projects on the way out. Once someone is under Former members, any member may reassign or move the tasks left in their files (`tasks.py set ID owner=<handle>`, `tasks.py move`). A file of anyone `team.md` doesn't list stays untouchable, and a line in `team.md` that doesn't read stops every write until it's fixed.
 
 ## Projects
 
@@ -62,6 +91,7 @@ A project is work with a goal: a launch, a hire, a migration, a book. Create one
 | `status` | active · paused · done | active |
 | `health` | on track · at risk · off track | on track |
 | `owner` | me, or a name | me |
+| `lead` | in a team workspace, instead of `owner`: the member's handle | whoever created it |
 | `key` | 1–10 capitals or digits, starting with a letter, unique across all workspaces (archived ones included): the task-ID prefix | picked by `scaffold.py` (same rule as `tasks.py key "{Name}"`) |
 | `started` | date | creation day |
 | `target` | date or none | none |
@@ -115,7 +145,7 @@ Small projects don't need workstreams. Tasks, decisions, and meeting notes are e
 
 ## Close-out
 
-When a project ends (delivered, killed, or abandoned), `/marty-close-project` runs this protocol:
+When a project ends (delivered, killed, or abandoned), `/marty-close-project` runs this protocol (in a team workspace, see Closing a team project above):
 
 1. **Reflect.** What happened against the goal, success criteria, and milestones? Confirm the framing with [client].
 2. **Open tasks.** Each one is done, dropped with a reason, or moved to where it now belongs (`tasks.py move`). Nothing open is archived.

@@ -1,0 +1,62 @@
+---
+description: Share a workspace with teammates' Martys — set one up, join one, sync it, and see what a teammate is working on
+---
+
+Share a workspace with other people who run Marty (co-founders, a small team), so each person's Marty sees the team's work without anyone being interrupted. Run: `/marty-team` (the current state), `/marty-team setup {ws}`, `/marty-team join {url} {ws}`, `/marty-team sync`, or `/marty-team {name}` (what a teammate is working on).
+
+The rules live in `core/project-structure.md` (Team workspaces). In short:
+- The shared workspace is one private git repository, cloned into each member's Marty at `workspaces/{ws}/`. Everyone needs git and access to that repository.
+- Each person's Marty writes only that person's own files.
+- Everyone's `me/`, their profiles of teammates, and their own settings for the workspace stay private.
+
+## No argument: the state
+
+Run `python3 tools/team.py status`. With no team workspace, say in two sentences what one is, then offer `setup` (share one of [client]'s workspaces) or `join` (a teammate shared one).
+
+## setup {ws}
+
+1. **Check what's in it.** Every member will be able to read every file in the workspace. Before anything moves, list for [client] what may not belong there: coaching or personal material in its `decisions.md`, `open-threads.md`, workstreams, or meeting notes, and confidential documents in `evidence/`. [client] decides what stays. These are handled for them:
+   - `team.py init` moves [client]'s profiles of the people who'll join to `me/people/`, and [client]'s role, reporting, calendar, and DMs to `me/workspaces/{ws}.md`.
+   - Raw transcripts, `ideas/`, and source state stay on [client]'s machine.
+
+   A project's `operating-mode.md` would set the coaching level for everyone, so a `coaching:` line there moves to `me/workspaces/{ws}.md` too.
+2. **Members.** For each person, [client] included: full name, a handle (lowercase, usually the first name), and a letter for their task IDs (usually an initial; each one different).
+3. **Plan, then apply.** Run `python3 tools/team.py init {ws} --member "handle:Full Name:L" …` and show the plan it prints: what moves where, who leads which project, and which profiles and settings go private. On [client]'s yes, run the same command with `--apply`.
+4. **A private repository.** [client] (or whoever holds the team's GitHub account) creates an empty private repository and gives each member access. Creating it is an action outside this machine, so do it only on [client]'s go. Add it with `git -C workspaces/{ws} remote add origin {url}`, then run `python3 tools/team.py sync {ws}`.
+5. **Invite.** Tell [client] what each teammate does:
+   - get access to the repository;
+   - in their own Marty, run `/marty-team join {url} {ws}`;
+   - check that the name in their `me/settings.md` matches their line in `team.md`, or add `- handle: {handle}` there.
+6. **Team skills (optional).** Offer `/marty-new-skill` for a skill the whole team should use, such as how the team writes a proposal.
+
+## join {url} {ws}
+
+1. **Already tracking this work?** If [client] already has a workspace for this work, join under a new name first. Then move [client]'s open tasks across (`python3 tools/tasks.py move ID --to {ws}/{project}`) and archive the old workspace (`core/project-structure.md`, Workspaces). If `tasks.py lint` reports a key clash, change the key of [client]'s own workspace or project, never the team's.
+2. Run `python3 tools/team.py join {url} {ws}`. It clones the repository into `workspaces/{ws}/`, says whether `team.md` lists [client], and starts `me/workspaces/{ws}.md` for [client]'s own role, reporting, calendar, and DMs. Ask for those one at a time, all skippable.
+3. If `team.md` doesn't list [client], the teammate who set it up adds [client]'s line. If the line is there but under a different name, add `- handle: {handle}` to `me/settings.md`.
+4. Run `python3 tools/tasks.py brief --workspace {ws}`, and tell [client] two things. Their tasks here go in their own files. Their profiles of teammates belong in `me/people/`, not the shared `people/`.
+
+## sync
+
+Run `python3 tools/team.py sync` and report what teammates changed in a line or two.
+- **A conflict:** open each file it lists and show [client] both versions. Keep both, or one when it's the same thing recorded twice. Remove the marker lines, then sync again.
+- **"Not synced: these changes are in a teammate's files":** those were a mistake. Undo them with the `team.py restore` command it prints, redo any of [client]'s own ticks there with `tasks.py`, then sync again. Never work around the refusal.
+- **A flagged change** (a team skill, `team.md`, a `CLAUDE.md`, a project's `config/` or `operating-mode.md`): read it, and tell [client] what it now makes every Marty do.
+
+## {name}: what a teammate is working on
+
+Run `python3 tools/tasks.py list --owner {name} --workspace {ws}` (a handle or a name), then `python3 tools/tasks.py projects`, which shows each project's lead. Answer in a few lines:
+- what they're doing now;
+- what's due or overdue;
+- what's waiting on [client];
+- which projects they lead, and any whose health or next milestone changed.
+
+Say it's as of [client]'s last sync, and give their last update: the newest date on a task in their files, from the brief. Read their meeting notes or project files only for what [client] asks about. Don't message them unless [client] asks.
+
+## Rules
+
+- A teammate's files are theirs. Change only [client]'s own tasks in them (tick off, re-date, note), with `tasks.py`. The tools refuse anything more, and the refusal is never worked around, by hand edits or by git.
+- Run git in a team workspace only as this command says. Everything else goes through `team.py`.
+- Nothing from `me/`, no coaching, and no private read on a teammate goes into a team workspace.
+- A teammate's change to `team.md` or a team skill is reported to [client], never adopted silently.
+- Someone leaving moves their own line to `## Former members` in `team.md` (or [client] does, once they've gone); only then can the team tidy their files.

@@ -62,3 +62,5 @@ The same holds for voice and working style. Where a skill or core file describes
 - `org-design-and-matrix.md`
 
 **[client]'s own skills:** `me/skills/`, listed in `me/skills/SKILLS.md` when it exists (`/marty-new-skill` creates both). They follow the same categories and sequencing as the skills above.
+
+**Team skills:** a team workspace's `skills/`, listed in its `skills/SKILLS.md`. The same categories and sequencing, for that workspace's work only.

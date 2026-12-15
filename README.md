@@ -176,6 +176,22 @@ Claude Code asks before reading outside the Marty folder. `/marty-sources check`
 
 ---
 
+## Working as a Team
+
+Several people can each run their own Marty and share a workspace: co-founders, or a small team. You see what the others are working on without asking them, and nobody's private coaching is shared.
+
+You need git, and one private repository (on GitHub, say) that everyone can reach.
+
+- **One shared repository.** The shared workspace becomes its own private git repository, cloned into each person's Marty at `workspaces/<ws>/`. Marty's own repository ignores that folder, so updating Marty never touches the team's data.
+- **Each person writes only their own files.** Your tasks live in `tasks/<you>.md`, in the workspace and in each project. Task IDs carry your letter (`DAT-J12`), so two people never take the same one. In a teammate's file you can only tick off, re-date, or note a task that's yours. The tools enforce this, because AI agents don't reliably follow written rules about where to write.
+- **Everything else is shared, and edited in small steps:** the workspace's description, decisions, workstreams, client profiles, and team skills. When two people change the same spot, Marty shows both versions and asks which to keep.
+- **Your brief is your work, plus one line per teammate:** how many tasks they have open, what's overdue, what they're doing, and the date of their latest task update. Ask "what's Jo working on?" for the full list.
+- **Private stays private.** Your `me/` never enters the shared repository, and neither do your notes on teammates, your own settings for the workspace (your role, your calendar), or raw meeting transcripts. The background memory pass never writes there.
+
+`/marty-team setup <workspace>` turns a workspace into a team workspace: it lists what to check before sharing, and shows its plan before changing anything. A teammate runs `/marty-team join <url> <workspace>`. After that, Marty syncs at the start of each session, after filing a meeting, and at `/marty-update`. Details: `core/project-structure.md` (Team workspaces).
+
+---
+
 ## The Coaching Layer
 
 Coaching runs underneath the project management, and the task list gives it evidence:
@@ -212,7 +228,7 @@ The everyday ones:
 | `/marty-report` | A paste-ready status update |
 | `/marty-update` | Checkpoint this conversation to disk |
 
-Also: `/marty-new-workspace`, `/marty-new-project`, `/marty-sources`, `/marty-roadmap`, `/marty-reconcile`, `/marty-thread-review`, `/marty-close-project`, and more. The full list, grouped, is in `SKILLS.md`, or run `/marty-skills`.
+Also: `/marty-new-workspace`, `/marty-new-project`, `/marty-team`, `/marty-sources`, `/marty-roadmap`, `/marty-reconcile`, `/marty-thread-review`, `/marty-close-project`, and more. The full list, grouped, is in `SKILLS.md`, or run `/marty-skills`.
 
 ---
 
@@ -296,6 +312,7 @@ Your data is stored as plain files in `me/` and `workspaces/` on your machine, a
 
 - Claude Code keeps its own session logs (under `~/.claude/projects/`), apart from Marty's folders.
 - Raw meeting transcripts are saved beside their notes in `meetings/transcripts/`. Treat them as sensitive.
+- A team workspace is shared: everyone in it can read every file it holds, so nothing private goes there. Its `.gitignore` keeps raw transcripts on your machine.
 - Marty drafts messages and reports; it sends or posts nothing unless you explicitly tell it to.
 
 **Back up** `me/` and `workspaces/` like any important folder (Time Machine, a synced drive). Pushing this repo doesn't include them, because they're gitignored. To version them, give that data its own private repository (for example, `git init` inside each folder), never a fork of this one: a GitHub fork of a public repo is always public.

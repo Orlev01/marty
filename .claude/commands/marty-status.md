@@ -38,7 +38,7 @@ One section per project, opening with one line: health · next milestone (and LA
 
 ## Step 4: People
 
-- **You're waiting on:** open tasks owned by others, grouped by person, with days since last touch (past `waiting_nudge_days`, mark "nudge?"). [client]'s own tasks marked `status:waiting` go here too, as "waiting (who?)".
+- **You're waiting on:** open tasks owned by others, grouped by person (in a team workspace, `--owner others` already limits these to teammates' tasks in [client]'s files or for [client], not their whole workload), with days since last touch (past `waiting_nudge_days`, mark "nudge?"). [client]'s own tasks marked `status:waiting` go here too, as "waiting (who?)".
 - **Waiting on you:** [client]'s open tasks with `for:`, grouped by person.
 
 One line per person, sorted by item count.

@@ -13,7 +13,7 @@ Prepare for a meeting or 1:1 in two minutes: what [client] owes them, what they 
 
 ## Step 2: Gather (in parallel)
 
-- `python3 tools/tasks.py person {firstname-lastname} --workspace {ws}`: what they own, what [client] owes them, and what they and [client] closed recently. Use the profile's file name; a first name works when it's unique in the workspace, and otherwise the tool lists the candidates.
+- `python3 tools/tasks.py person {firstname-lastname} --workspace {ws}`: what they own, what [client] owes them, and what they and [client] closed recently. Use the profile's file name; a first name works when it's unique in the workspace, and otherwise the tool lists the candidates. For a teammate in a team workspace, their handle from `team.md` works too, and their profile is in `me/people/`.
 - Their profile: relationship, current dynamic, what they care about, how to engage.
 - The most recent meeting notes with them: the newest one or two files that name them, in the workspace's `meetings/` (1:1s and meetings that span projects) and in its active projects' `meetings/`. Read their **Immediate Follow-ups** and **Key Quotes**.
 - Active decisions that involve them: search the workspace's and its projects' `decisions.md` files for their name.

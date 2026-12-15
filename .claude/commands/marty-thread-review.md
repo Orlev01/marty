@@ -43,7 +43,7 @@ For a workspace: its `open-threads.md` and `decisions.md` Active sections, plus 
 | **STALE** | No movement past stale-days, open tasks untouched | Keep, park, or close? |
 | **BLOATED** | Workstream file over 6 KB, or a log that repeats what decisions or meeting notes already hold | Distill the current state; move older log entries to `_archive/workstreams/` |
 | **LEGACY-MARKERS** | Bold action markers (`**Open:**`, `**Pending:**`, `**Open follow-up:**` …) in narrative instead of tasks | Convert each live one into a task (`tasks.py add-batch` with `ws:`), and replace the marker text with the task ID |
-| **MEETING-AS-WORKSTREAM** | A workstream or thread whose subject is a single meeting | Fold in: make sure a note exists in `meetings/` (move the entry's content into `meetings/{type}-{label}-{date}.md` if not), link it from the right workstream's Log, turn its actions into tasks with `src:`, then remove the entry |
+| **MEETING-AS-WORKSTREAM** | A workstream or thread whose subject is a single meeting | Fold in: make sure a note exists in `meetings/` (move the entry's content into `meetings/{type}-{label}-{date}.md` if not; in a team workspace, ending `-{handle}`), link it from the right workstream's Log, turn its actions into tasks with `src:`, then remove the entry |
 | **ORPHANED-POINTER** | Links to a meeting note, person, evidence file, or task ID that doesn't exist | Repair |
 | **SINGLE-HOME-VIOLATION** | Restates a fact owned elsewhere (a task's details, a decision, another workstream) | Replace the copy with a pointer |
 | **KNOWLEDGE-MAP-DESYNC** | A workstream file with no row, a row pointing at a missing or archived file, or a stale one-liner | Add, fix, or move the row |
@@ -99,7 +99,7 @@ One visible write per item. Every change settles its edges:
 
 ## Phase 6 — Invariants + report
 
-1. Run `python3 tools/tasks.py archive` (done tasks closed more than 30 days ago move to `_archive/tasks-done.md`). It covers every list, so say which lists it touched. Then run `python3 tools/tasks.py lint` and report only the problems in the target's files.
+1. Run `python3 tools/tasks.py archive` (done tasks closed more than 30 days ago move to `_archive/tasks-done.md`, or `_archive/tasks-done-<handle>.md` for [client]'s own file in a team workspace). It covers every list, so say which lists it touched. Then run `python3 tools/tasks.py lint` and report only the problems in the target's files.
 2. Re-check the invariants: active workstreams ≤ 15, active decisions ≤ 20, every workstream file has a row, no orphaned pointers.
 3. Report:
 

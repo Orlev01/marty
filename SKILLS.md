@@ -60,9 +60,10 @@ Slash commands: type them in Claude Code. Most of the time no command is needed:
 - **/marty-sources** — See and manage what a workspace or project draws context from: connected apps, folders anywhere on this machine, and links, each with what it holds and when to look there.
 - **/marty-reconcile** — Refresh a project from its registered sources (chat, docs, trackers, repos, watched folders) and propose task and decision updates. `--dry-run` writes nothing.
 - **/marty-close-project** — Close out a delivered, killed, or abandoned project: settle open tasks, promote what lasts, archive.
+- **/marty-team** — Share a workspace with teammates who run Marty: set one up or join one, sync it, and see what a teammate is working on without interrupting them.
 
 ### Ideas and utilities
 - **/marty-refine-idea** — Work an idea from `me/ideas/` (or a project's `ideas/`) through coaching to one next action.
-- **/marty-skills** — Display this registry and [client]'s own skills (`me/skills/SKILLS.md`), by category.
-- **/marty-new-skill** — Create a skill of [client]'s own in `me/skills/`, registered in `me/skills/SKILLS.md`. No product file changes, so `git pull` never conflicts with it.
+- **/marty-skills** — Display this registry, [client]'s own skills (`me/skills/SKILLS.md`), and team skills, by category.
+- **/marty-new-skill** — Create a skill of [client]'s own in `me/skills/`, registered in `me/skills/SKILLS.md`, or a team skill in a team workspace's `skills/`. No product file changes, so `git pull` never conflicts with it.
 - **/marty-foundations-first-explainer** — Teach a topic bottom-up, A to Z, each concept built on the last.

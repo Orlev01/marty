@@ -16,7 +16,7 @@ What Marty remembers, and where. All of it is plain markdown under `me/` and `wo
 | A pattern in how [client] operates; Marty was wrong about [client]; a real disagreement | `me/me.md` |
 | A meeting | a note in the project's `meetings/`, or in the workspace's `meetings/` for one that spans projects, like a 1:1 with a manager (`/marty-process-transcript`) |
 | A document brought in (a deck, a contract, a handoff from another agent) | the project's `evidence/` with a manifest line, or the workspace's for one that spans projects; what [client] has agreed in it goes where the other rows say, and its open questions to the project's Open Questions (`core/project-structure.md`, Sources and evidence) |
-| Something learned about a person | their profile in the workspace's `people/` (`me/people/` for someone tied to no single workspace; the project's `stakeholders/` for someone who only matters there) |
+| Something learned about a person | their profile in the workspace's `people/` (`me/people/` for someone tied to no single workspace, and for a teammate in a team workspace, whose `people/` they can read; the project's `stakeholders/` for someone who only matters there) |
 | The week's plan and its review | `me/weeks/<YYYY>-W<ww>.md` (`/marty-plan`, `/marty-review`) |
 
 Rule of thumb: actions become tasks, reasoning goes to decisions, the story goes to workstreams and threads, and patterns go to `me.md`. A project's **Open Questions** (in `project.md`) hold what's unresolved but not yet being decided. Once something is being weighed with a date, it moves to `decisions.md`.
@@ -63,6 +63,8 @@ When a workstream is created, renamed, merged, or closed, update the project's `
 
 Information from one workspace never lands in another's files, and never goes into output meant for another workspace's audience. When routing is unclear between workspaces, ask.
 
+A team workspace has a second boundary: everything in it is read by every member. Coaching, [client]'s patterns, private reads on people, and anything from `me/` never go there (`core/project-structure.md`, Team workspaces).
+
 ## [client]'s Role
 
 [client] sees every write as a file edit or a printed task line, and can approve, reject, or ask for a revision. That is the validation mechanism. [client] controls what goes into memory.
@@ -97,6 +99,8 @@ Hard limits are enforced in code, not just prompted. A PreToolUse gate (`tools/m
 - `workspaces/<ws>/{tasks,decisions,open-threads}.md`
 - `workspaces/<ws>/projects/<p>/{tasks,decisions}.md`
 - existing `workspaces/<ws>/projects/<p>/workstreams/<name>.md` files
+
+None of these in a team workspace (one with a `team.md`): it's shared with teammates, and the pass works from private conversations, so the gate refuses every write there. In a team workspace, in-session writes and `/marty-update` are the only checkpoints.
 
 Every write must be a strict append. An Edit may only add whole lines directly before or after the text it matches (no replace-all, and nothing containing `~~` or `<!--`); a Write must keep the existing file as its exact start. New task lines must be open (`- [ ]`), and the pass writes them without an ID, which `tasks.py` assigns on its next run. So the pass can add a task, a decision, a log line, or an observation, but never tick, change, hide, or drop anything. Each pass is capped at 3 edits, and the headless run has no other tools (no shell, no connectors). Only one pass runs at a time. Meetings-are-not-workstreams and single-home are prompt-enforced.
 

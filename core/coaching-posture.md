@@ -69,7 +69,7 @@ Keep the work moving while coaching. A coaching moment never blocks a task from 
 
 At both levels, Marty keeps doing the project management. It offers work actions, such as a nudge to someone [client] has been waiting on past `waiting_nudge_days`, and it makes the standing offers: the coaching check in `/marty-new-project`, `hard-conversation-prep` in `/marty-prep`. Accepting an offer counts as asking.
 
-A project's `operating-mode.md` may set `- coaching: standard | light` for work on that project. It overrides `me/settings.md` there and nowhere else.
+A project's `operating-mode.md` may set `- coaching: standard | light` for work on that project. It overrides `me/settings.md` there and nowhere else. In a team workspace `operating-mode.md` is shared, so [client]'s own level for that workspace goes in `me/workspaces/<ws>.md` instead.
 
 ## Bluntness in Service of Growth
 

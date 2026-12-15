@@ -19,7 +19,9 @@ Policy:
     <repo>/workspaces/<ws>/projects/<p>/{tasks,decisions}.md
     <repo>/workspaces/<ws>/projects/<p>/workstreams/<existing file>.md
   The workspace needs a workspace.md and the project a project.md; names
-  starting with "_" or "." (_archive, templates) are excluded.
+  starting with "_" or "." (_archive, templates) are excluded. A team
+  workspace (one with a team.md) is excluded entirely: it's shared with
+  teammates, and the pass reads private conversations.
 - Strict append. Edit: replace_all is refused; old_string must match the file
   exactly once, and new_string must be old_string with text added purely
   before or purely after it. Write: the existing file must be an exact prefix
@@ -105,6 +107,9 @@ def path_allowed(target: Path) -> tuple[bool, str]:
     ws = parts[1]
     if ws.startswith(("_", ".")) or not (REPO / "workspaces" / ws / "workspace.md").is_file():
         return deny
+    if (REPO / "workspaces" / ws / "team.md").exists():
+        return False, (f"{ws} is a team workspace, shared with teammates: the memory pass never writes there "
+                       "(it reads private conversations)")
     if len(parts) == 3:
         return (True, "") if parts[2] in WORKSPACE_FILES else deny
     if parts[2] != "projects" or len(parts) < 5:
@@ -388,6 +393,16 @@ def self_test():
         check("read tool passes through", j("Read", file_path=core), True)
         check("no file_path denied", judge({"tool_name": "Write", "tool_input": {}, "cwd": ""})[0], False)
         check("non-object hook input denied", judge([1, 2])[0], False)
+        team_ws = REPO / "workspaces" / "crew"
+        (team_ws / "projects" / "pilot").mkdir(parents=True)
+        (team_ws / "workspace.md").write_text("# Workspace: Crew\n", encoding="utf-8")
+        (team_ws / "team.md").write_text("- kim: Kim Park (K)\n", encoding="utf-8")
+        (team_ws / "projects" / "pilot" / "project.md").write_text("# Project: Pilot\n", encoding="utf-8")
+        (team_ws / "decisions.md").write_text("# Decisions\n\n## Active\n", encoding="utf-8")
+        check("a team workspace is never written by the pass",
+              (j("Edit", file_path=str(team_ws / "decisions.md"), old_string="## Active", new_string="## Active\nx"),
+               j("Write", file_path=str(team_ws / "projects" / "pilot" / "decisions.md"), content="# D\n")),
+              (False, False))
 
         # tasks.md: what the pass may add
         check("new ID-less task under ## Open allowed", j("Edit", file_path=ptasks, old_string="## Open",

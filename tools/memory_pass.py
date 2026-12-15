@@ -148,7 +148,8 @@ Where things live. Find projects with Glob {repo}/workspaces/*/projects/*/projec
 "## Goal") and their knowledge-map.md trigger words. Route EACH item on its own subject: one \
 message can hold a website decision and an unrelated task. An item goes to a project only when \
 its subject clearly belongs to that project's goal or workstreams; otherwise use the workspace's \
-own files. If unsure which workspace, skip that item.
+own files. If unsure which workspace, skip that item. Never write in a workspace that has a team.md: \
+it's shared with teammates, so skip every item that belongs there.
 - A task -> the project's tasks.md, or the workspace's tasks.md if it fits no project. Add one line \
 under "## Open": "- [ ] Title added:{today} src:memory-pass" plus only the fields that were said \
 (owner:Name, due:YYYY-MM-DD, for:Name). NEVER write a task ID (no "KEY-N" before the title): \
