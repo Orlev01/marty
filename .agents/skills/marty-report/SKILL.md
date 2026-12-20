@@ -1,4 +1,5 @@
 ---
+name: marty-report
 description: Draft a paste-ready status update for your manager or stakeholders (never sends it)
 ---
 

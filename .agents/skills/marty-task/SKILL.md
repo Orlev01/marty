@@ -1,4 +1,5 @@
 ---
+name: marty-task
 description: Capture or update tasks in plain words, with defaults for everything you don't say
 ---
 

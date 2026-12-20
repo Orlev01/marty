@@ -1,4 +1,5 @@
 ---
+name: marty-new-skill
 description: Create a coaching skill of your own in me/skills/ and register it there (no product files change)
 ---
 
@@ -8,7 +9,7 @@ Create a coaching skill of [client]'s own. It lives in `me/skills/`, where templ
 
 ## Why registration matters
 
-A skill Marty doesn't know about never fires. Marty finds the product's skills through `SKILLS.md` and [client]'s own through `me/skills/SKILLS.md`, which `CLAUDE.md` says to read when it exists. This command writes the skill and its registry line together, so neither gets missed.
+A skill Marty doesn't know about never fires. Marty finds the product's skills through `SKILLS.md` and [client]'s own through `me/skills/SKILLS.md`, which `AGENTS.md` says to read when it exists. This command writes the skill and its registry line together, so neither gets missed.
 
 ## Protocol — one question at a time
 
@@ -28,5 +29,5 @@ A skill Marty doesn't know about never fires. Marty finds the product's skills t
 
 - Create a skill from a vague topic. If the trigger can't be stated as observable signals, keep asking before writing.
 - Duplicate an existing skill. Check `SKILLS.md` and `me/skills/SKILLS.md` first; if one already covers most of it, name that skill and write the new one only for what it misses.
-- Edit product files (`skills/`, `SKILLS.md`, `CLAUDE.md`, `core/`). Contributing a skill to the product itself is a deliberate hand edit of those files, and a later update stops on it if the template changes the same lines (README, "Updating").
+- Edit product files (`skills/`, `SKILLS.md`, `AGENTS.md`, `core/`). Contributing a skill to the product itself is a deliberate hand edit of those files, and a later update sets that edit aside in `me/_product-edits/` (README, "Updating").
 - Touch anything in `workspaces/`, except a team skill's own two files.

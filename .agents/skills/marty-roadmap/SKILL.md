@@ -1,4 +1,5 @@
 ---
+name: marty-roadmap
 description: Show a project's milestones and roadmap, and propose updates (completions, slips, new milestones)
 ---
 

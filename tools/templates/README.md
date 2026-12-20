@@ -2,7 +2,7 @@
 
 These are blank forms, not your data. When you onboard, or create a workspace, project, person, week, or workstream, `tools/scaffold.py` copies the matching form from here and fills in the names. They live in `tools/` because only the scripts there use them.
 
-**Your real files are not here.** They're in `me/` and `workspaces/`, at the top of your Marty folder, saved in your own private repository and never in this template, so GitHub never shows them here. Each form here is named for what it creates, and the arrows below show where its copy lands.
+**Your real files are not here.** They're in `me/` and `workspaces/`, at the top of your Marty folder. They save to private repositories of their own (or stay on your computer), never to this template, so GitHub never shows them here. Each form here is named for what it creates, and the arrows below show where its copy lands.
 
 **Why some entries are files and some are folders:** lists are files (tasks, decisions, open threads and sources each sit in one file, next to `workspace.md` or `project.md`); things that each need their own page (people, projects, meetings, workstreams) get a folder with one file per item. A project's `sources/` is a folder because `/marty-reconcile` also keeps snapshots there.
 

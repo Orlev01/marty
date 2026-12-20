@@ -1,4 +1,5 @@
 ---
+name: marty-onboard
 description: First-run setup — you, your workspace, your projects, this week's tasks, then rhythm, sources, coaching, your own repository, settings
 ---
 
@@ -29,14 +30,14 @@ Right after the welcome, open the paste door: "If it's easier, paste anything (y
 
 A few plain sentences:
 - Marty keeps your projects moving (tasks, meetings, weekly plans and reports) and coaches you along the way.
-- Your data is stored as plain files in `me/` and `workspaces/`. This Marty is your own git repository, so your data is saved in it, and in a private repository of yours if you set one up, never in the public template.
-- Like any Claude Code session, what Marty reads is sent to Anthropic's API to produce responses (and the optional memory pass sends each exchange to a small model). Check your organisation's policy before keeping work data here.
+- Your data is stored as plain files in `me/` and `workspaces/`, beside the app. They save to private repositories of yours if you set them up, or stay on this computer, never in the public template.
+- Like any session with your agent, what Marty reads is sent to the agent's model provider to produce responses (and the optional memory pass, in Claude Code, sends each exchange to a small model). Check your organisation's policy before keeping work data here.
 
 ### 1. You
 
 "What should I call you, and what's your role?"
 → `python3 tools/scaffold.py me --name "{name}"` (creates `me/` from `tools/templates/profile/`). If they mention their pronouns, set `pronouns:` in `me/settings.md`; don't ask, and don't guess from the name (the default is they/them).
-→ This first script call brings Claude Code's permission prompt. Say in one line that choosing "don't ask again" for `python3 tools/scaffold.py` now, and for `python3 tools/tasks.py` in section 4, keeps setup fast; both only write under `me/` and `workspaces/`.
+→ This first script call may bring your agent's approval prompt (Claude Code has Marty's tools pre-approved in `.claude/settings.json`). If it does, say in one line that approving `python3 tools/scaffold.py` for good now, and `python3 tools/tasks.py` in section 4, keeps setup fast; both only write under `me/` and `workspaces/`.
 → Add a dated Onboarding entry to `me/me.md`: how they describe their work and how they say they operate, in their words. It's a behavioural log entry, not a profile. Write at least a one-line dated entry even if they skip, so the log starts from how they arrived.
 
 ### 2. Your workspace
@@ -88,7 +89,7 @@ Check which connectors this environment actually has: calendar, Slack or another
 - **Tracker:** task links and reconcile.
 - **Transcripts:** `/marty-process-transcript`.
 
-Connectors are optional and set up in Claude Code itself (the README explains how); Marty uses whatever is connected and skips the rest.
+Connectors are optional and set up in your agent itself (the README explains how); Marty uses whatever is connected and skips the rest.
 
 If they want sources registered: DMs and the calendar go in the workspace's `sources.md`; a project's channels, docs, and tracker go in its `sources/registry.md`. Material in folders elsewhere on the machine (a code repo, a data folder, research) can be registered too, and so can links (a claude.ai document, a Figma file), each with what it holds and when to look there (`/marty-sources add`).
 
@@ -102,21 +103,21 @@ One short intro: "Marty also coaches. It notices what your work shows (what slip
 
 ### 9. Your own repository
 
-Run `python3 tools/repo.py status` first, without narrating it.
-- **Not a git repository** (a downloaded ZIP, say): explain in two sentences that updates and a backup need a `git clone` of Marty, and move on.
-- **Already set up** (a fetch-only `marty`, and an `origin` that isn't the template): say so in one line and move on.
-- **Otherwise,** a few plain sentences: this Marty is theirs, one git repository with their data in it. With a private repository of their own (GitHub, GitLab, anywhere), Marty saves and pushes it at each session start and at `/marty-update`. That's a backup with full history, and the way to use Marty on a second computer. Without one, it's saved on this computer only.
+Check first, without narrating it: is `me/` already a git repository with a remote, and does any workspace of theirs (one without a `team.md`) have a `- repo:` line in `me/workspaces/{ws}.md`?
+- **Not a git clone** (the Marty folder was a downloaded ZIP, say): explain in two sentences that updates need a `git clone` of Marty, and move on.
+- **Already set up:** say so in one line and move on.
+- **Otherwise,** a few plain sentences: the Marty folder is the app, and it never saves their data. `me/` can save to a private repository of their own (GitHub, GitLab, anywhere), and Marty then saves and pushes it at each session start and at `/marty-update`. That's a backup with full history, and the way to use Marty on a second computer (`python3 tools/repo.py restore {url}` there). A workspace of their own can have a private repository too; a team workspace already has one. Without one, a folder stays on this computer only.
 - **Work data:** if the workspace is an employer's or a client's, say to check that organisation's policy before its data goes to a repository of their own.
-- **Ask:** "Do you have, or want to make, an empty private repository for it?" Creating one is outside this machine, so they do it: completely empty (no README, `.gitignore`, or license), never GitHub's Fork or "Use this template" (a fork of a public repository is public), and a repository this computer can push to (for GitHub, `gh auth login` once, or an SSH key). Then they give the URL.
-- **With a URL:** run `python3 tools/repo.py setup --origin {url}` and show the plan. On their yes, run the same with `--apply`, then `python3 tools/repo.py sync`. Setting up the origin is their standing go for the automatic pushes; `repo_sync: off` in `me/settings.md` withdraws it.
-- **Without one:** run `python3 tools/repo.py setup`, and on their yes, `--apply`. Saves then stay on this computer. They can add a repository any time with `/marty-onboard repo`.
+- **Ask:** "Do you have, or want to make, an empty private repository for `me/`?" Creating one is outside this machine, so they do it: completely empty (no README, `.gitignore`, or license), never GitHub's Fork or "Use this template" (a fork of a public repository is public), and a repository this computer can push to (for GitHub, `gh auth login` once, or an SSH key). Then they give the URL.
+- **With a URL:** run `python3 tools/repo.py setup --me {url}` and show the plan it prints. On their yes, run the same with `--apply`, then `python3 tools/repo.py sync`. Setting it up is their standing go for the automatic pushes; `repo_sync: off` in `me/settings.md` withdraws it. Then ask once whether their workspace should have one too, with the same rules and the same plan-then-`--apply` steps: `python3 tools/repo.py setup --workspace {ws} {url}`.
+- **Without one:** saves stay on this computer. They can add a repository any time with `/marty-onboard repo`.
 
 ### 10. Settings, one at a time
 
 Explain each in two or three plain sentences, ask on or off, and apply their choice as a visible edit to `me/settings.md`. Skipping keeps the default. One decision per turn, never a wall of options.
 
-**`memory_mode`** (default `manual`): the background memory pass.
-- **What it does:** after each exchange, a Stop hook detaches a cheap-model pass. It catches commitments, decisions, and patterns the conversation didn't stop to write down, and adds them, including new tasks. The live conversation never waits on it.
+**`memory_mode`** (default `manual`): the background memory pass. It's Claude Code only, and optional: in another agent, skip it and `memory_pass_model`.
+- **What it does:** after each exchange, a Claude Code Stop hook detaches a cheap-model pass. It catches commitments, decisions, and patterns the conversation didn't stop to write down, and adds them, including new tasks. The live conversation never waits on it.
 - **The limits are enforced in code:** it can only add to memory files and task lists (append-only), never complete or delete anything, at most 3 edits per pass. Every run logs one line to `me/memory-pass.log`, which session start surfaces.
 - **The cost:** one small model call per exchange, which sends that exchange to the model. It also needs the `claude` CLI on PATH.
 
@@ -156,12 +157,12 @@ One breath each:
 - `/marty-reconcile` pulls registered sources and proposes task updates.
 - `/marty-thread-review` is the weekly hygiene pass.
 - Those last two run only when you type them; Marty suggests them but never starts them itself.
-- **Another Claude session:** if this Claude Code can message other sessions (`/peers` lists them), Marty can talk to one on this machine by name, to red-team a plan, split work, or get a second view. They just ask.
+- **Another session:** if your agent can message another session (in Claude Code, `/peers` lists them), Marty can talk to one on this machine by name, to red-team a plan, split work, or get a second view. They just ask.
 
 ### 13. Close
 
 Run `python3 tools/tasks.py brief` one more time and show it. Then one short paragraph:
-- what got written where, and whether this Marty now saves to a repository of their own
+- what got written where, and whether `me/` now saves to a repository of their own
 - which settings they chose
 - what's still a template (values or north star, if skipped)
 - that this is Marty at its least useful: task history and memory compound, so the first week is the flattest it will ever be
@@ -176,6 +177,6 @@ Then wait mode.
 
 - Invent values, goals, projects, tasks, or people [client] didn't state.
 - Overwrite an existing `me/` or workspace. The scaffold refuses, and re-runs edit in place.
-- Change a setting or edit `.claude/settings.local.json` without an explicit yes to that specific edit.
-- Create a repository for [client], or push anywhere but the `origin` they gave.
+- Change a setting or edit your agent's settings (such as `.claude/settings.local.json`) without an explicit yes to that specific edit.
+- Create a repository for [client], or push anywhere but the repositories they gave.
 - Run the full interview on an already-onboarded Marty, or on an old-layout one (that's `tools/migrate.py`).

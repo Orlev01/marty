@@ -1,6 +1,8 @@
 ---
+name: marty-close-project
 description: Close out a finished, killed, or abandoned project and archive it
-disable-model-invocation: true
+metadata:
+  invocation: user-only
 ---
 
 A project is ending (delivered, killed, or abandoned). Run the close-out protocol from `core/project-structure.md`. Run: `/marty-close-project {project}`.

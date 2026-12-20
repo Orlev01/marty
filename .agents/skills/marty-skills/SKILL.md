@@ -1,4 +1,5 @@
 ---
+name: marty-skills
 description: Display every Marty skill and command, organized by category
 ---
 

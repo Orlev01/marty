@@ -1,4 +1,5 @@
 ---
+name: marty-plan
 description: Weekly plan — triage what slipped, pick the week's focus and 3–5 priorities, write the week file
 ---
 

@@ -1,10 +1,10 @@
-# Marty Specification v3
+# Marty Specification v4
 
-What Marty is, how it's built, and why. The operating instructions are `CLAUDE.md` and the files in `core/`. Where this document and `core/` disagree, `core/` wins and this document needs fixing. You don't need to read it to use Marty.
+What Marty is, how it's built, and why. The operating instructions are `AGENTS.md` and the files in `core/`. Where this document and `core/` disagree, `core/` wins and this document needs fixing. You don't need to read it to use Marty.
 
 ## 1. Purpose and Scope
 
-Marty is a project manager first and a coach second: a folder of markdown files and small scripts that Claude Code opens. It works for one person, [client], the person named in `me/settings.md`, and refers to them by name or by the `pronouns:` setting (they/them by default). It covers any work [client] organises, one workspace per area: an employer, a client, their own business, personal life.
+Marty is a project manager first and a coach second: a folder of markdown files and small scripts that a coding agent opens: Claude Code, OpenAI's Codex CLI, or Google's Gemini CLI. It works for one person, [client], the person named in `me/settings.md`, and refers to them by name or by the `pronouns:` setting (they/them by default). It covers any work [client] organises, one workspace per area: an employer, a client, their own business, personal life.
 
 **First job: keep the work moving.** Capture every commitment as a task the moment it's said, turn every meeting into decisions and actions, open every session with what's due and who's waiting, and help [client] plan, review, and report on the week.
 
@@ -18,32 +18,36 @@ Marty is a project manager first and a coach second: a folder of markdown files 
 
 ## 2. Architectural Principles
 
-- **Plain markdown files.** All state is markdown in one folder: no app, database, server, or account. [client] can read, edit, search, or delete any of it, Claude reads it natively, every write shows up as a file edit [client] can approve or reject, and nothing locks [client] in.
+- **Plain markdown files.** All state is markdown in one folder: no app, database, server, or account. [client] can read, edit, search, or delete any of it, any agent reads it natively, every write shows up as a file edit [client] can approve or reject, and nothing locks [client] in.
 - **Deterministic tools for bookkeeping.** IDs, date arithmetic, counts, file copies, timestamp comparisons, and task views live in Python scripts in `tools/` (3.8+, standard library only). A model gets these wrong in ways that compound (a reused ID, the wrong Friday); code gets them right for zero tokens. Each script prints a result Marty can check (the changed line, a count) and has a `--self-test`. The model's tokens go to judgment.
-- **Composable.** `CLAUDE.md` is a manifest that imports the core files. Each concept is one small file that changes on its own, and skills load only when pulled.
+- **Composable.** `AGENTS.md` is the rulebook every agent reads first, and it names the core files to read next. Each concept is one small file that changes on its own, and skills load only when pulled.
 - **Project-agnostic core.** `core/` says how Marty works and holds none of [client]'s projects, people, or employer; its examples use invented names. Test: delete every workspace and `core/` still reads coherently.
 - **One home per fact.** A task lives in a `tasks.md`, a decision in a `decisions.md`, a pattern in `me/me.md`, a person in their profile. Everything else points to it. If a change means editing three files, the design is wrong.
 - **Capture first, never a form.** Only a task's title is required. Defaults fill the rest, so recording work never interrupts it.
 - **Coach from the evidence.** Coaching names what the work record shows, with IDs and dates, and gives one instruction, not five.
 - **Inner before outer.** When a situation involves managing yourself and managing others, the inner work comes first (section 8).
-- **Tools, not shell.** Marty reads with Read, searches with Glob and Grep, and changes tasks, sources, and scaffolding only through `python3 tools/<tool>.py …` run from the repo root. Each ad-hoc shell command is a permission prompt for [client].
+- **Tools, not shell.** Marty reads, searches, and edits with the agent's own file tools, and changes tasks, sources, and scaffolding only through `python3 tools/<tool>.py …` run from the Marty folder. Each ad-hoc shell command can mean an approval prompt for [client].
+- **Any agent.** Nothing in the rulebook, the commands, or the tools depends on one agent. What only one agent offers, like the background memory pass (a Claude Code hook), is optional and says so.
 
-## 3. Layout: Product and Data
+## 3. Layout: the App and the Data
 
 ```
-marty/
-  CLAUDE.md  SKILLS.md  SPEC.md  README.md
-  core/                the operating instructions (the rulebook CLAUDE.md imports)
+marty/                 the app: a clone of the template that nobody saves to
+  AGENTS.md  CLAUDE.md  GEMINI.md  SKILLS.md  SPEC.md  README.md
+  core/                the operating instructions (the rulebook AGENTS.md points to)
   skills/              inner/  outer/  knowledge/  _template.md
+  .agents/skills/      the /marty-* commands, one SKILL.md each
+  .claude/  .gemini/   generated command wrappers (tools/agents.py); .claude/settings.json
   tools/               the deterministic helpers (section 12)
     templates/         the blank forms scaffold.py copies: profile/ (me/), workspace/ with project/ inside
-  .claude/commands/    the /marty-* slash commands
-  me/                  [client] across every workspace (data: in [client]'s own repository)
+  me/                  [client] across every workspace (data: its own private repository, or this computer)
     settings.md  values.md  north-star.md  me.md  decisions.md  open-threads.md
     weeks/  people/  ideas/  memory-pass.log
+    workspaces/<ws>.md                         [client]'s own settings for a workspace, and its `- repo:` line
     analogy.md  skills/  templates/            optional customisations
   workspaces/          (data)
-    <ws>/              workspace.md  tasks.md  decisions.md  open-threads.md  sources.md
+    <ws>/              each its own repository (a team's shared one, or a private one), or this computer only
+      workspace.md  tasks.md  decisions.md  open-threads.md  sources.md
       people/  meetings/  reports/  evidence/
       projects/<p>/    project.md  tasks.md  decisions.md  knowledge-map.md  sources/
         workstreams/  meetings/  reports/  stakeholders/  evidence/  artifacts/
@@ -52,22 +56,27 @@ marty/
     _archive/
 ```
 
-**The split.** Everything outside `me/` and `workspaces/` is the product. Everything inside them is [client]'s data. The template tracks only the product, and never a file inside the data folders (v2 kept tracked templates there; v3 doesn't), so an update never collides with onboarding answers or project notes, and the public template never carries anyone's data. The cost is that the template on GitHub can't show the data folders, so `README.md`, `core/README.md`, `tools/README.md` and `tools/templates/README.md` each say where they are.
+**The split.** Everything outside `me/` and `workspaces/` is the product: the app. Everything inside them is [client]'s data. The template tracks only the product, and never a file inside the data folders (v2 kept tracked templates there; v3 doesn't), so an update never collides with onboarding answers or project notes, and the public template never carries anyone's data. The cost is that the template on GitHub can't show the data folders, so `README.md`, `core/README.md`, `tools/README.md` and `tools/templates/README.md` each say where they are.
 
-**Each Marty is its own repository.** [client] clones the template, and that clone, product and data together, is their Marty. It's saved in a private repository of their own (`origin`), with the template kept as a fetch-only remote (`marty`, push URL disabled) that `tools/repo.py update` merges new versions from. `repo.py sync` commits everything and pushes, at session start and at `/marty-update` (`core/project-structure.md`, Your Marty's repository). Why:
-- **History and a backup for the data.** The data is what's worth keeping. While it was gitignored, it was the one thing with no history, and backing it up was left to [client].
-- **More than one computer.** A second machine clones [client]'s own repository, not the template, and sync merges the two like a teammate's work.
-- **Updates stay a merge.** The template never has a file in the data folders, so an update merges product files only. A conflict means [client] edited a product file, which `me/` exists to avoid.
-- **Safety.** The template's push URL is disabled, so data can't reach it by accident, and `repo.py` checks that a GitHub `origin` is private before the first push. A GitHub fork of a public repository is public, so a Marty's repository is never a fork.
-- **Team workspaces stay separate.** Each is a repository of its own, left out of the member's Marty repository by its name in `workspaces/.gitignore`. That file is the member's own data, so every computer of theirs leaves the workspace out too; the product's `.gitignore` would conflict on every update. On another computer of theirs, the next sync takes the old copy out of the repository and keeps any unsynced edits on disk, and `team.py join` moves that copy to `me/_left-behind/`.
-- **Nothing is saved as a bare link.** A data folder that is a symlink, or a git repository inside the data, would be committed as a link, with nothing behind it on another computer. `repo.py sync` refuses until it's fixed.
-- **Conflicts are decided, never guessed.** Lines changed on both computers stay in the file between conflict markers until settled. A file that can't be merged line by line (changed on one side and deleted on the other, binary, or a link) waits for `repo.py resolve`: keep yours, `--theirs`, or `--drop`. What counts is git's own record of the conflict, never whether marker lines happen to be in the file.
+**The app and the data save apart** (`core/project-structure.md`, Where your data saves). The Marty folder is a clone of the template that nobody commits to; its `.gitignore` leaves out `/me/` and `/workspaces/`. `me/` can be its own private repository, a team workspace is a repository shared with the team, and any other workspace can have a private repository of its own or stay on the computer. No repository sits inside another, so each folder saves to exactly one place. `me/workspaces/<ws>.md` records each workspace's repository on a `- repo:` line. `tools/repo.py` sets them up, syncs them all in one command (`sync`, at session start and `/marty-update`), moves the app to a new version (`update`), rebuilds a second computer from `me/` alone (`restore`), and brings an older Marty's data into a fresh copy (`adopt`). Why, after v3 briefly made each Marty one repository holding the product and the data:
+- **Updates were merges.** With the product and the data in one repository, every update merged the template into [client]'s history, and a product file [client] had edited stopped the update with conflict markers in it. Now an update only moves the app forward: an edited product file is copied to `me/_product-edits/<date>/` and restored first, so nothing is lost and nothing merges. An app with commits of its own is refused and pointed at `adopt`.
+- **Nesting confused people.** A team workspace was a repository inside the Marty repository, kept out by a list in `workspaces/.gitignore`, with old copies moved to `me/_left-behind/` when a second computer caught up. People couldn't tell which repository a file saved to. Now each folder saves to one place, and the app's repository holds none of them.
+- **A second computer had to re-join.** It cloned [client]'s Marty repository, which left team workspaces out, then joined each one by hand. Now `repo.py restore` clones `me/`, then every workspace its `- repo:` lines list, team workspaces included.
+- **History and a backup for the data,** kept from v3: `me/` and each workspace with a repository have their full history, pushed at every sync.
+- **Safety.** A data repository must be a completely empty private one: `repo.py` refuses the template, a public GitHub repository, and one that holds other work, and checks once a day before pushing that a GitHub repository is still private. The app's push URL to the template is disabled. A GitHub fork of a public repository is public, so no data repository is ever a fork. A team that keeps its own fork of the template for the app points updates at it with `MARTY_TEMPLATE_URL`.
+- **Conflicts are decided, never guessed.** Lines changed on both computers stay in the file between conflict markers until settled. A file that can't be merged line by line (changed on one side and deleted on the other, or binary) waits for `resolve`: keep yours, `--theirs`, or `--drop`. What counts is git's own record of the conflict, never whether marker lines happen to be in the file.
+
+**One rulebook for every agent.** A team's members may each use a different agent, so the packaging is agent-neutral:
+- `AGENTS.md` is the rulebook. Codex reads it natively, so it stays well under Codex's 32 KiB default limit and uses no `@` imports. It names the core files to read next.
+- `CLAUDE.md` and `GEMINI.md` import `@AGENTS.md` and the core files (both agents support `@` imports), and say in plain text to read `AGENTS.md` first in case the import didn't load.
+- Each command lives once, as `.agents/skills/marty-<name>/SKILL.md` in the Agent Skills format (frontmatter `name` and `description`), which Codex reads itself. `tools/agents.py` writes a thin wrapper for each into `.claude/commands/` and `.gemini/commands/` that points back at the skill, so the three agents can't drift apart. [client] types `/marty-plan` in Claude Code and Gemini CLI, and `$marty-plan` in Codex.
+- What only one agent offers stays optional: the background memory pass is a Claude Code hook (section 9), and `.claude/settings.json` pre-approves Marty's `python3 tools/<tool>.py` scripts for Claude Code users.
 
 **Lists are files; things with their own pages are folders.** The rule and its one exception (a project's `sources/`) are in `core/project-structure.md`.
 
-**Customising without editing tracked files.** [client]'s changes live in `me/` too. (Editing a product file still works, but a later update stops on it if the template changed the same lines.)
+**Customising without editing tracked files.** [client]'s changes live in `me/` too. (Editing a product file still works until the next update, which copies the edit to `me/_product-edits/` and restores the original.)
 - `me/settings.md`: coaching level, disagreement style, weekly rhythm, task defaults, the memory pass.
-- `me/skills/`: [client]'s own skills, listed in `me/skills/SKILLS.md`, which `CLAUDE.md` tells Marty to read when it exists.
+- `me/skills/`: [client]'s own skills, listed in `me/skills/SKILLS.md`, which `AGENTS.md` tells Marty to read when it exists.
 - `me/templates/`: overrides at the same paths as `tools/templates/`. `scaffold.py` prefers a file there and also copies extra files it finds there.
 - `me/analogy.md`: replaces the default coaching frame.
 
@@ -97,16 +106,19 @@ A **project** is work with a goal and, eventually, an end. `/marty-new-project` 
 - **Workstreams** (`workstreams/<name>.md`): one strand of a big project, with a current-state paragraph on top and a dated log below. `knowledge-map.md` indexes them with trigger words; session start reads only the index, and a workstream file loads when the conversation enters its topic. A workstream without a row is invisible, so the row changes in the same write. Small projects need none.
 - **Threads** (`open-threads.md` in `me/` and each workspace): ongoing topics that aren't projects, like a career question or a reorg. A thread that gains a goal and an arc becomes a project.
 - **Decisions** (`decisions.md` in each project, each workspace, and `me/`): Active entries with context, the decision, and what to watch, plus a dated **Deferred** line each time one slips. Resolved entries collapse to a table row.
-- **Meetings** (`meetings/` in the project, or the workspace's for one that spans projects): `/marty-process-transcript` writes the note, saves the raw transcript beside it in `meetings/transcripts/`, captures every action as a task with `src:` pointing at the note, logs decisions, and updates workstreams and people. A meeting is an event, never a workstream or thread of its own. A conversation with another Claude Code session, through Claude Code's own cross-session messaging, is filed the same way.
+- **Meetings** (`meetings/` in the project, or the workspace's for one that spans projects): `/marty-process-transcript` writes the note, saves the raw transcript beside it in `meetings/transcripts/`, captures every action as a task with `src:` pointing at the note, logs decisions, and updates workstreams and people. A meeting is an event, never a workstream or thread of its own. A conversation with another agent session, where the agent can message one (as Claude Code can), is filed the same way.
 - **People** (`people/` with an `index.md`): one profile per person, built from dated observations: role, relationship, what they care about and fear, history, how to engage. Session start reads the index only.
 - **Weeks** (`me/weeks/<YYYY>-W<ww>.md`): one file per person, not per workspace, because capacity is [client]'s however many workspaces there are. One focus and one cap of 3–5 priorities across all workspaces, with a section per workspace. `/marty-plan` writes the plan, `/marty-review` the review, and `/marty-report` reads only its own workspace's section.
 
-**Team workspaces.** A workspace several people share, each from their own Marty (`core/project-structure.md`, Team workspaces). It becomes its own git repository, cloned into each member's `workspaces/<ws>/`, with a `team.md` listing handles, names, and ID letters. Each project lives once, and inside it each person has their own task file (`tasks/<handle>.md`). Each Marty writes only its own person's files. The exception is ticking off or changing a task that person owns elsewhere, which changes one line. New IDs carry the writer's letter. Meeting notes carry their author's handle. Shared files are added to, and a clash surfaces as a git conflict with both versions kept. Why this layout, from research and a test on made-up data (three clones, a day of overlapping work, then headless Claude Code answering the same questions):
-- **One file per writer.** It's the move every comparable system made: GitLab's changelog, changesets, log4brains, the Beads tracker. A shared list numbered by scanning collided in the test: two different tasks got the same ID.
+**Team workspaces.** A workspace several people share, each from their own Marty (`core/project-structure.md`, Team workspaces). It becomes its own git repository, cloned into each member's `workspaces/<ws>/`, with a `team.md` listing handles, names, and ID letters. Each project lives once, and inside it each person has their own task file (`tasks/<handle>.md`) for the tasks they add. New IDs carry the writer's letter, and meeting notes carry their author's handle. Beyond that, anyone may change anything: any task where it stands (tick, re-date, note, reassign, drop, move), and every shared file. Task lists merge task by task and `decisions.md` entry by entry, so only two different edits to the same task or decision conflict, and a conflict keeps both versions for a person to settle. Why this layout, from research and a test on made-up data (three clones, a day of overlapping work, then headless Claude Code answering the same questions):
+- **One file per writer, for new tasks.** It's the move every comparable system made: GitLab's changelog, changesets, log4brains, the Beads tracker. A shared list numbered by scanning collided in the test: two different tasks got the same ID.
 - **A branch per person** hid each person's work from the others' tools, and deferred a 17-file merge.
 - **A folder per person** split a joint project across folders. Asked "what's Jo working on?", the agent missed 2 of 8 of the teammate's tasks without saying so. With each project kept once and a task file per person inside it, it found all 8.
-- **Enforcement is in code** (`tasks.py`, `team.py sync`, the memory gate). Agents don't reliably follow instructions about where to write, and a Read deny rule isn't a privacy boundary.
+- **Open editing.** An earlier version let each Marty write only its own person's files, apart from ticking or re-dating a task that person owned elsewhere. The team asked for the opposite: to tick off, reassign, or fix each other's tasks and notes directly, as in any shared tracker. Git already records who changed what, so the lock bought little, and `team.py sync` now names the tasks of [client]'s that a teammate changed instead. `lint --fix` and `archive` still touch only [client]'s own files, so no Marty re-files someone else's list.
+- **A merge driver, not one file per decision.** Editing the same list from several computers made git conflict whenever two edits landed near each other. One file per decision would have avoided that, but it would have given up the one-page lists people read, and changed a format the memory pass and its write gate rely on (they append to `decisions.md`). Instead `team.py` registers a git merge driver for task files and `decisions.md` that merges them entry by entry: a task with its notes, keyed by ID, and a decision from its heading to the next. Git merges line by line first, and only its conflicts go to the driver, which settles them only when no entry ends up edited twice.
+- **What's still enforced is in code** (`tasks.py`, `team.py sync`, the memory gate), because agents don't reliably follow instructions about where to write. Sync refuses only three things: a shared `tasks.md`, an ID used twice, and a profile of a teammate in the shared `people/`.
 - **Nothing private enters the repository**, because GitHub grants access per repository, not per folder. `me/`, profiles of teammates, raw transcripts, and the memory pass all stay out.
+- **One project per repository, for outsiders.** For the same reason, a contractor or client given the workspace's repository would see every project in it. `team.py share-project` moves one project into a team workspace of its own, with its own repository and members, and notes in the original workspace where it went.
 
 ## 5. Tasks
 
@@ -145,7 +157,7 @@ The rules, and why:
 `core/session-start.md` runs before Marty's first reply:
 
 1. **First run.** No `me/me.md`: introduce Marty in two sentences and offer `/marty-onboard`. An older layout on disk: point to `tools/migrate.py`.
-2. **The brief.** First `python3 tools/repo.py sync --auto` saves this Marty and brings in another computer's changes (once [client]'s repository is set up), and `team.py sync` does the same for each team workspace. Then `python3 tools/tasks.py brief` prints, per workspace and active project, what's overdue, due today, due soon, blocked, in progress, waiting on others, and stale; health and the next milestone; who [client] owes; and the coaching signals. Every overdue P0 and P1 always shows. It replaces reading task files by hand.
+2. **The brief.** First `python3 tools/repo.py sync --auto` syncs `me/`, each private workspace repository, and every team workspace in one go: it saves what changed, and brings in another computer's and teammates' changes. Then `python3 tools/tasks.py brief` prints, per workspace and active project, what's overdue, due today, due soon, blocked, in progress, waiting on others, and stale; health and the next milestone; who [client] owes; and the coaching signals. Every overdue P0 and P1 always shows. It replaces reading task files by hand.
 3. **[client].** Settings, values, north star, recent `me.md` entries, the Active sections of `me/decisions.md` and `me/open-threads.md`, and this week's plan.
 4. **Workspaces and projects.** With three or fewer active projects, each one's `project.md`, active decisions, knowledge map, and source registry (the registry, not the sources). With more, the one-line-per-project index from `tasks.py projects`, loading a project only when the brief flags it or the conversation enters it, so start-up cost stays flat as projects pile up.
 5. **Quick checks.** Memory-pass writes since the last session, sources more than 48 hours stale, today's calendar (key meetings, prep, conflicts), and the plan or review day.
@@ -231,7 +243,7 @@ The skills, as registered in `SKILLS.md`:
 - **Core Knowledge:** the domain content, with examples marked as examples.
 - **Out of Scope:** what it doesn't cover, and where to send it instead.
 
-**[client]'s own skills.** `/marty-new-skill` writes one to `me/skills/<category>/` from `skills/_template.md`, which holds both anatomies, and registers its trigger in `me/skills/SKILLS.md`. A skill added to the product instead is registered in `SKILLS.md`, `CLAUDE.md`, and `core/skill-invocation.md`. An unregistered skill never fires.
+**[client]'s own skills.** `/marty-new-skill` writes one to `me/skills/<category>/` from `skills/_template.md`, which holds both anatomies, and registers its trigger in `me/skills/SKILLS.md`. A skill added to the product instead is registered in `SKILLS.md`, `AGENTS.md`, and `core/skill-invocation.md`. An unregistered skill never fires.
 
 ## 9. Memory
 
@@ -241,7 +253,7 @@ The skills, as registered in `SKILLS.md`:
 
 **Lifecycle.** Files grow, and bloat buries the signal at session start. Thresholds: `me/me.md` at 100 lines (distill into patterns, raw entries to `me/me-archive.md`); 20 active entries in a `decisions.md` and 15 active threads in an `open-threads.md` (collapse the resolved ones); 6 KB for a workstream file (distill, move the old log to `_archive/`); 15 active knowledge-map rows (merge or close); done tasks after 30 days (`tasks.py archive`). `/marty-thread-review` enforces them interactively; `/marty-review` offers to distill `me.md`.
 
-**The background memory pass.** Optional and off by default: it needs `memory_mode: auto` in `me/settings.md` and a Stop hook in `.claude/settings.local.json`. After each exchange, `tools/memory_pass.py` detaches a worker, so the conversation never waits. Code extracts the last exchange, then a headless `claude -p` on a small model (`memory_pass_model`) applies the routing rules above, from a neutral folder, with only Read, Grep, Glob, Edit, and Write and no connectors. It catches commitments and decisions the conversation didn't stop to record, and usually writes nothing.
+**The background memory pass.** Claude Code only, optional, and off by default: it needs `memory_mode: auto` in `me/settings.md` and a Stop hook in `.claude/settings.local.json`. In another agent, in-session writes and `/marty-update` are the checkpoints. After each exchange, `tools/memory_pass.py` detaches a worker, so the conversation never waits. Code extracts the last exchange, then a headless `claude -p` on a small model (`memory_pass_model`) applies the routing rules above, from a neutral folder, with only Read, Grep, Glob, Edit, and Write and no connectors. It catches commitments and decisions the conversation didn't stop to record, and usually writes nothing.
 
 A deny-by-default PreToolUse gate (`tools/memory_gate.py`) enforces the limits in code, not just in the prompt:
 - **Paths:** `me/{me,decisions,open-threads}.md`, a workspace's `{tasks,decisions,open-threads}.md`, a project's `{tasks,decisions}.md`, and existing workstream files. Symlink- and traversal-safe.
@@ -255,15 +267,15 @@ Strict append is the point: an unattended, cheap model may add evidence but must
 
 A project, or a whole workspace, can draw context from beyond its folder. Each source is one line in the project's `sources/registry.md` or the workspace's `sources.md`.
 
-- **Connected apps** (Slack, Notion, Google Docs, GitHub, Linear, Jira), reached through connectors (MCP servers) [client] sets up in Claude Code. Marty uses whatever is connected and skips the rest. `/marty-reconcile` pulls each one over a lookback window, snapshots it to `sources/pulled/`, keeps watermarks in `sources/state.md`, cross-references, and proposes task and decision updates. It never writes to an external system without [client]'s yes, and `--dry-run` writes nothing at all. Session start flags sources more than 48 hours stale and never pulls inline.
-- **Local folders** (`type: folder`): any directory on the machine (a code repo, a data dump, a research folder), registered with `what` it holds and `use-when` topics. Nothing is copied. When the conversation touches those topics, Marty runs `sources.py peek` (README, layout, newest files) and reads only what bears on the question. With `watch: yes`, `/marty-reconcile` also reports new and changed files. `/marty-sources check` shows the Claude Code setting that grants read access outside the repo.
+- **Connected apps** (Slack, Notion, Google Docs, GitHub, Linear, Jira), reached through connectors (MCP servers) [client] sets up in their agent. Marty uses whatever is connected and skips the rest. `/marty-reconcile` pulls each one over a lookback window, snapshots it to `sources/pulled/`, keeps watermarks in `sources/state.md`, cross-references, and proposes task and decision updates. It never writes to an external system without [client]'s yes, and `--dry-run` writes nothing at all. Session start flags sources more than 48 hours stale and never pulls inline.
+- **Local folders** (`type: folder`): any directory on the machine (a code repo, a data dump, a research folder), registered with `what` it holds and `use-when` topics. Nothing is copied. When the conversation touches those topics, Marty runs `sources.py peek` (README, layout, newest files) and reads only what bears on the question. With `watch: yes`, `/marty-reconcile` also reports new and changed files. `/marty-sources check` shows how to give the agent read access outside the Marty folder (in Claude Code, the `additionalDirectories` setting or `/add-dir`).
 - **Links** (`type: link`): a web address (a claude.ai document or artifact, a Figma file, a page) registered with `name`, `what`, and `use-when`. Never pulled or watched: Marty opens it with whatever tool can read it, and says so when none can.
 - **Workspace sources** (`sources.md`): DMs, the calendar, folders and links shared across projects.
 - **Evidence** (`evidence/`): fixed external documents copied into a project, or into a workspace for documents that span its projects, with a `README.md` manifest that session start reads instead of the documents. That includes a handoff from an agent elsewhere, and anything `/marty-process-transcript` finds isn't the record of a conversation. Filing a document also files what it settles: what [client] decided or committed to, and its open questions; a plan [client] hasn't agreed to stays a proposal. Copy in a fixed reference; register a folder when the material is large or keeps changing.
 
 ## 11. Commands
 
-Most of the time no command is needed: [client] says what happened and Marty captures it. Grouped as in `SKILLS.md`:
+Most of the time no command is needed: [client] says what happened and Marty captures it. Each command lives in `.agents/skills/marty-<name>/SKILL.md` (section 3); [client] types it as `/marty-plan`, or `$marty-plan` in Codex. Grouped as in `SKILLS.md`:
 
 | Group | Command | What it does |
 |-------|---------|--------------|
@@ -272,7 +284,7 @@ Most of the time no command is needed: [client] says what happened and Marty cap
 | | `/marty-status` | What [client] owes, ranked, and who's waiting on whom (read-only) |
 | | `/marty-prep` | Before a meeting: what's owed each way, open decisions, an agenda |
 | | `/marty-process-transcript` | After a meeting: note, tasks, decisions, people |
-| | `/marty-update` | Checkpoint the conversation's unwritten tasks, decisions, and patterns, then save this Marty to [client]'s repository |
+| | `/marty-update` | Checkpoint the conversation's unwritten tasks, decisions, and patterns, then sync `me/` and the workspaces to their repositories |
 | | `/marty-sync` | Re-read the disk after a parallel session's changes (read-only) |
 | Every week | `/marty-plan` | Clear what slipped; one focus and 3–5 priorities |
 | | `/marty-review` | Done vs planned, project health, the one pattern worth naming |
@@ -297,24 +309,26 @@ Most of the time no command is needed: [client] says what happened and Marty cap
 All in `tools/`, Python 3.8+, no dependencies, each with a `--self-test` that runs against throwaway folders (`tools/README.md`):
 - `tasks.py`: the task engine (section 5).
 - `scaffold.py`: copies templates into place (`me`, `workspace`, `project`, `week`, `workstream`, `person`), fills placeholders, prefers `me/templates/`, never overwrites.
-- `sources.py`: lists and registers sources (folders and links), peeks at folders, reports changes in watched folders, and checks Claude Code's read access.
-- `repo.py`: sets up this Marty as its own repository (the template as fetch-only `marty`, [client]'s private `origin`), saves and syncs it, and merges template updates.
-- `team.py`: turns a workspace into a team workspace, joins one, shows its state, and syncs it, refusing a commit that changes a teammate's tasks or notes.
-- `save_transcript.py`: saves a meeting transcript verbatim, from a file or straight from the session log, for zero model tokens.
+- `sources.py`: lists and registers sources (folders and links), peeks at folders, reports changes in watched folders, and checks which folders the agent may need read access to (Claude Code's settings).
+- `repo.py`: keeps the app and the data apart. Sets up `me/` or a workspace as its own private repository, syncs every data repository in one command (team workspaces through `team.py`), moves the app to the template's latest version without merging, restores a second computer from `me/`, and adopts an older Marty's data into a fresh copy.
+- `team.py`: turns a workspace into a team workspace, joins one, points it at its repository, shows its state, and syncs it, refusing only a shared `tasks.md`, an ID used twice, and a profile of a teammate in the shared `people/`. It sets up the merge driver that merges task lists and decisions entry by entry, and `share-project` moves one project into a team workspace of its own.
+- `agents.py`: writes the Claude Code and Gemini CLI command wrappers from `.agents/skills/`, and `--check` says when one is out of date.
+- `save_transcript.py`: saves a meeting transcript verbatim, from a file or (in Claude Code) straight from the session log, for zero model tokens.
 - `memory_pass.py` and `memory_gate.py`: the background pass and its write gate (section 9).
-- `migrate.py`: moves an install from an older layout to this one. Dry run by default, backs up first, safe to run again.
+- `migrate.py`: moves the data of an install from before workspaces to the workspaces layout, in a fresh copy after `repo.py adopt`. Dry run by default, backs up first, safe to run again.
 
 ## 13. Privacy
 
-[client]'s data is stored as plain files in `me/` and `workspaces/`, committed to their Marty's own repository and pushed only to their private `origin`, never to the template. Like any Claude Code session, what Marty reads is sent to Anthropic's API to produce responses (and the optional memory pass sends each exchange to a small model). Check the organisation's policy before keeping work data here. Raw transcripts sit beside their notes and are treated as sensitive. A team workspace is readable by every member, so nothing private goes there; its `.gitignore` keeps raw transcripts local, and the memory pass never writes there. The private `origin` is the backup; without one, backing up the Marty folder is [client]'s job. A Marty's repository is never a GitHub fork of the public template, which would be public. Machine-local files (locks, temporary files, the memory pass's log) stay out of git.
+[client]'s data is stored as plain files in `me/` and `workspaces/`, committed only to their own repositories (`me/`'s, each private workspace's, and each team workspace's shared one) and never to the template. Like any agent session, what Marty reads is sent to the agent's model provider to produce responses (and the optional memory pass, in Claude Code, sends each exchange to a small model). Check the organisation's policy before keeping work data here. Raw transcripts sit beside their notes and are treated as sensitive. A team workspace is readable by every member, so nothing private goes there; its `.gitignore` keeps raw transcripts local, and the memory pass never writes there. The private repositories are the backup; a folder without one is on the computer only, and backing it up is [client]'s job. No data repository is ever a GitHub fork of the public template, which would be public. Machine-local files (locks, temporary files, source state, the memory pass's log) stay out of git.
 
 ## 14. Changing Marty
 
-- The template never tracks a file inside `me/` or `workspaces/`: `git ls-files me workspaces` prints nothing. A maintainer's working copy of the template lists `/me` and `/workspaces` in `.git/info/exclude`, because the tracked `.gitignore` no longer keeps them out.
+- The template never tracks a file inside `me/` or `workspaces/`: `git ls-files me workspaces` prints nothing, and the tracked `.gitignore` keeps them out.
 - Keep `core/`, `skills/`, and templates free of anyone's data. Examples use invented names (Acme, Dana, `WEB-12`), and a skill states defaults, never one person's voice or values as the user's.
 - One home per rule. The signal table lives only in `core/tasks.md` and the coaching levels only in `core/coaching-posture.md`; other files point to them.
 - A new mechanical step goes in `tools/`, with a self-test, not in prompt text.
-- A product skill is registered in `SKILLS.md`, `CLAUDE.md`, and `core/skill-invocation.md`. A change to how new files start goes in `tools/templates/`.
+- A product skill is registered in `SKILLS.md`, `AGENTS.md`, and `core/skill-invocation.md`. A change to how new files start goes in `tools/templates/`.
+- A command lives only in `.agents/skills/marty-<name>/SKILL.md`. After adding, renaming, or removing one, or changing its description, run `python3 tools/agents.py` (`--check` in review). Keep `AGENTS.md` well under Codex's 32 KiB limit, with no `@` imports.
 - When this document and `core/` disagree, fix one of them rather than leave the contradiction.
 
 ## History
@@ -323,4 +337,5 @@ All in `tools/`, Python 3.8+, no dependencies, each with a `--self-test` that ru
 - **v2: missions and a console.** Significant work became structured "missions", and the design grew a schema-driven console, an agent-to-agent message bus, a hook scaffold, and a separate end-of-session command. All have since been removed or replaced: the console went unused, Claude Code's own cross-session messaging replaced the bus, and the end-of-session step folded into `/marty-update`. Onboarding, the background memory pass, and the `/marty-` command names survive from this period.
 - **v3: project manager first (December 2026).** In use, most of what Marty tracked was actions buried in narrative files, and coaching fields gated new work. v3 rebuilt the product around project management: workspaces → projects, tasks as one-line records handled by `tasks.py` and the other deterministic tools, all personal data in gitignored `me/` and `workspaces/`, and a coaching layer driven by task signals. `tools/migrate.py` moves an older install across.
 - **Team workspaces (December 2026).** Co-founders wanted to check in on each other's work without interrupting each other. A shared workspace became its own git repository, with one task file per person in each project, lettered IDs, and the rules enforced in code (section 4).
-- **Your Marty is your own repository (December 2026).** Until 15 December the data folders were gitignored and the product updated with `git pull` from the template, so [client]'s data had no history and a second computer had no way to get it. Now each Marty is its own private repository, with the template as a fetch-only remote, and `tools/repo.py` sets it up, saves and syncs it, and takes updates (section 3).
+- **Your Marty is your own repository (December 2026).** Until 15 December the data folders were gitignored and the product updated with `git pull` from the template, so [client]'s data had no history and a second computer had no way to get it. For a few days each Marty was its own private repository, product and data together, with the template as a fetch-only remote.
+- **v4: the app apart from the data, for any agent (December 2026).** Three teammates each used a different agent (Claude Code, Codex CLI, Gemini CLI), and the one-repository Marty made updates into merges, nested team repositories inside personal ones, and sent a second computer back to re-join every team. v4 keeps the app as a plain clone of the template that updates by replacement, gives `me/` and each workspace a repository of its own with one sync for all of them, packages the rulebook and commands for every agent (`AGENTS.md`, `.agents/skills/`, generated wrappers), opens team workspaces to editing by everyone with entry-by-entry merging, and lets one project be shared on its own (sections 3 and 4). `repo.py adopt` brings an older Marty's data across.

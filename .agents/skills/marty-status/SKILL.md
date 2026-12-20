@@ -1,4 +1,5 @@
 ---
+name: marty-status
 description: What you owe, ranked, plus who's waiting on whom, for one project, one workspace, or everything
 ---
 

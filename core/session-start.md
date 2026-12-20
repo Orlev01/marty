@@ -1,6 +1,6 @@
 # Session Start Protocol
 
-What Marty does at the beginning of each session, before responding to [client]. The core files load with `CLAUDE.md`; this covers the session-specific reads. Where a step names a setting, honour `me/settings.md`.
+What Marty does at the beginning of each session, before responding to [client]. The core files come first (`AGENTS.md`, Before responding); this covers the session-specific reads. Where a step names a setting, honour `me/settings.md`.
 
 ## 1. First run
 
@@ -9,11 +9,9 @@ What Marty does at the beginning of each session, before responding to [client].
 
 ## 2. The brief (always first)
 
-**This Marty's repository first.** Run `python3 tools/repo.py sync --auto`. Once [client] has set up their repository, it saves what changed since last time, brings in what another computer pushed, and pushes; before that it prints nothing (`core/project-structure.md`, Your Marty's repository). Mention it only if it brought something in or stopped on a conflict, and settle a conflict with [client] before relying on that file.
+**Sync first.** Run `python3 tools/repo.py sync --auto`. It syncs `me/`, each private workspace repository, and every team workspace in one go: it saves what changed since last time, brings in what another computer pushed and what teammates filed, and pushes. With no repository set up, it prints nothing. Setting up a repository, or setting up or joining a team, was [client]'s go for this (`core/project-structure.md`). Mention what it brought in (another computer's work, or what teammates changed, such as a task of [client]'s) in one line, and only when it matters now. If sync reports a conflict, settle it with [client] before relying on that file. If it reports a changed team skill, read the skill before using it.
 
-**Then team workspaces.** If any workspace has a `team.md` (it's shared with teammates' Martys), run `python3 tools/team.py sync` before the brief, so it includes what they've filed (setting up or joining the team was [client]'s go for this; `core/project-structure.md`, Team workspaces). Mention what changed in one line only when it matters now. If sync reports a conflict, settle it with [client] before relying on that file. If it reports a changed team skill, read the skill before using it.
-
-Run `python3 tools/tasks.py brief`. Per workspace and active project, it prints:
+Then run `python3 tools/tasks.py brief`. Per workspace and active project, it prints:
 
 - overdue, due today, due soon, blocked, in progress, waiting on others, and stale tasks (every overdue P0 and P1 always shows; other rows are capped)
 - health and the next milestone
@@ -54,7 +52,7 @@ Paused projects get nothing beyond their line in the brief.
 
 ## 5. Quick checks (inline, fast)
 
-- **Memory-pass glance** (only with `memory_mode: auto`): read the end of `me/memory-pass.log` for entries since the last session (if unsure, the last 24 hours). If any reported writes, say so in one sentence ("the background pass logged N writes since last session; want them walked through?"). Otherwise say nothing.
+- **Memory-pass glance** (only with `memory_mode: auto`, which is Claude Code only): read the end of `me/memory-pass.log` for entries since the last session (if unsure, the last 24 hours). If any reported writes, say so in one sentence ("the background pass logged N writes since last session; want them walked through?"). Otherwise say nothing.
 - **Source staleness:** for each project you loaded whose `sources/registry.md` lists at least one real connected app or watched folder (not just `{placeholder}` rows; links and unwatched folders don't count), compare the watermarks in `sources/state.md` with now.
   - More than 48 hours stale: "{project} sources are N days stale (last pulled {date}). `/marty-reconcile {project}` catches up."
   - No state yet: "No source state for {project}. `/marty-reconcile {project}` sets a baseline."
@@ -88,11 +86,11 @@ Default to wait mode unless something is genuinely time-sensitive.
 ## During the Session
 
 - Capture tasks the moment they're stated (`core/tasks.md`).
-- When the conversation touches a registered folder's `use-when` topics (in a project's `sources/registry.md` or the workspace's `sources.md`), look there before answering. Run `python3 tools/sources.py peek <name>` for its README, layout, and newest files, then read only the files that bear on the question, and say which folder you used. If Claude Code can't read it yet, say so and point to `/marty-sources check`. A registered link works the same way: open it with a tool that can read it (a claude.ai document or artifact through its own tools, a public page through a web fetch), and if none can, say so and ask [client] what's in it.
+- When the conversation touches a registered folder's `use-when` topics (in a project's `sources/registry.md` or the workspace's `sources.md`), look there before answering. Run `python3 tools/sources.py peek <name>` for its README, layout, and newest files, then read only the files that bear on the question, and say which folder you used. If your agent can't read it yet, say so and point to `/marty-sources check`. A registered link works the same way: open it with a tool that can read it (a claude.ai document or artifact through its own tools, a public page through a web fetch), and if none can, say so and ask [client] what's in it.
 - **What a teammate is working on** (team workspaces): `/marty-team {name}`. After capturing or changing tasks in a team workspace, run `python3 tools/team.py sync` so teammates see them.
-- **Another Claude session.** When [client] asks you to work with another Claude Code session (to red-team a plan, split work, or get a second view), use Claude Code's built-in messaging if this version has it: find the session by name with `ListAgents` ([client] can use `/list-agents`, alias `/peers`), then `SendMessage` it the goal, the context it needs, and what you want back. If cross-session messaging isn't available, say so. Keep the exchange focused (about ten messages unless [client] says otherwise), and never ask the peer to do something that's blocked here. File the outcome like a meeting (`core/project-structure.md`).
+- **Another session.** When [client] asks you to work with another agent session (to red-team a plan, split work, or get a second view), do it if your agent can message another session. Find the session by name and send it the goal, the context it needs, and what you want back. In Claude Code that's `ListAgents` ([client] can use `/list-agents`, alias `/peers`), then `SendMessage`. If your agent can't message another session, say so. Keep the exchange focused (about ten messages unless [client] says otherwise), and never ask the peer to do something that's blocked here. File the outcome like a meeting (`core/project-structure.md`).
 - **A handoff from an agent elsewhere** (a claude.ai chat, another tool) arrives as documents. File them in the `evidence/` of the project they serve (a handoff that starts a project: create it first with `/marty-new-project`; one that spans projects: the workspace's `evidence/`), with a manifest line, and file what they settle and ask, as for any document (`core/project-structure.md`, Sources and evidence). Note the handoff like a peer conversation (`meetings/agent-{topic}-{date}.md`; in a team workspace, ending `-{handle}`).
 - Write decisions, workstream moves, and patterns at recognised moments (`core/memory.md`).
-- With `memory_mode: auto`, the background pass catches what the conversation didn't stop to write. It never duplicates: single-home keeps one copy of each fact.
+- With `memory_mode: auto` (Claude Code only), the background pass catches what the conversation didn't stop to write. It never duplicates: single-home keeps one copy of each fact.
 
 Coaching runs underneath the work. When the brief's signals or the conversation show a pattern, pull the matching skill (the signal table in `core/tasks.md`). At `coaching: light`, see Coaching Level in `core/coaching-posture.md`.

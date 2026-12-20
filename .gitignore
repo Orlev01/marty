@@ -1,34 +1,29 @@
 .DS_Store
 
-# Only the project commands in .claude/ ship with the repo (this overrides any global
-# ignore of .claude/); everything else there stays local
+# Only the shared settings and command wrappers in .claude/ ship with the repo (this overrides any
+# global ignore of .claude/); everything else there stays local
 !.claude/
 .claude/*
 !.claude/commands/
+!.claude/settings.json
 CLAUDE.local.md
 .env
 .venv/
 
 # ── Your data ───────────────────────────────────────────────────────
-# me/ and workspaces/ are yours, and they're NOT ignored: your Marty is your own private
-# repository, so they're committed there with everything else (python3 tools/repo.py sync).
-# The Marty template is a remote named `marty` that you only fetch from; it never sees them.
-# Keep your Marty's repository private, and never make it a GitHub fork (a fork of a public
-# repository is always public). These stay on each machine:
+# This folder is the app: a clone of the Marty template that nobody saves to. Your data lives in
+# me/ and workspaces/, which this repository leaves out: each saves to a private repository of its
+# own (python3 tools/repo.py setup, then sync), or stays on this computer. A team workspace is a
+# repository shared with your teammates (tools/team.py).
+/me/
+/workspaces/
 .tasks.lock
 .tasks-*.tmp
 .transcript-*.tmp
 .batch*.json
-/me/.memory-pass.lock
-/me/memory-pass.log
-/me/memory-pass.debug.log
-# A team workspace (workspaces/<ws>/ with its own .git) is its own repository: tools/team.py
-# and tools/repo.py leave it out of yours by listing it in workspaces/.gitignore (a file of
-# yours, shared by your computers), never in this file.
 #
-# Maintainers: the template itself never tracks a file inside me/ or workspaces/, not even a
-# README, so in the template `git ls-files me workspaces` must always print nothing. In the
-# template's own working copy, list /me and /workspaces in .git/info/exclude.
+# Maintainers: the template never tracks a file inside me/ or workspaces/, not even a README, so
+# `git ls-files me workspaces` must always print nothing.
 
 # The pre-workspaces layout stays ignored until tools/migrate.py moves it
 /memory/

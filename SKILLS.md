@@ -34,7 +34,7 @@ Each skill line is the skill's own Trigger: when Marty pulls it. Knowledge skill
 
 ## commands
 
-Slash commands: type them in Claude Code. Most of the time no command is needed: say what happened ("I'll send Dana the deck Friday", "Sam signed off the logo") and Marty captures it. Three run only when [client] types them: `/marty-reconcile`, `/marty-thread-review`, and `/marty-close-project`. Marty suggests them but never starts them.
+Each command lives in `.agents/skills/marty-<name>/SKILL.md`. Type it as written below (`/marty-plan`) in Claude Code and Gemini CLI; in Codex, type `$marty-plan` instead. Most of the time no command is needed: say what happened ("I'll send Dana the deck Friday", "Sam signed off the logo") and Marty captures it. Three run only when [client] types them: `/marty-reconcile`, `/marty-thread-review`, and `/marty-close-project`. Marty suggests them but never starts them.
 
 ### Getting started
 - **/marty-onboard** — First-run setup, one question at a time: you, your workspace, your projects, and what's on your plate this week (filed as tasks); then rhythm, connectors, the coaching layer, your own repository, and settings. Re-run one part with `/marty-onboard {you|workspace|projects|tasks|people|rhythm|sources|coaching|repo|settings}`.
@@ -44,7 +44,7 @@ Slash commands: type them in Claude Code. Most of the time no command is needed:
 - **/marty-status** — What [client] owes, ranked by urgency, with project health, next milestones, and who's waiting on whom. One project, one workspace, or everything. Read-only.
 - **/marty-prep** — Before a meeting or 1:1, inside that meeting's workspace: what's owed each way, open decisions, the last conversation, a short agenda.
 - **/marty-process-transcript** — After a meeting: route the transcript to a project, save it, write the note, capture every action as a task, log decisions, update people.
-- **/marty-update** — Checkpoint, mid-session or before closing: write this conversation's unwritten tasks, decisions, workstream moves, and any coaching pattern worth keeping, then save this Marty to [client]'s own repository.
+- **/marty-update** — Checkpoint, mid-session or before closing: write this conversation's unwritten tasks, decisions, workstream moves, and any coaching pattern worth keeping, then sync `me/` and the workspaces to their repositories.
 - **/marty-sync** — Re-read state from disk to pick up a parallel session's changes. Read-only.
 
 ### Every week

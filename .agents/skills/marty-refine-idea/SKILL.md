@@ -1,4 +1,5 @@
 ---
+name: marty-refine-idea
 description: Work an idea from me/ideas/ (or a project's ideas/) through coaching to one next action
 ---
 

@@ -13,10 +13,11 @@ notes and move with it. Files:
     workspaces/<ws>/projects/<p>/tasks.md     project tasks
 
 A team workspace (one with a team.md, shared by several people's Martys through git) has one file
-per person instead, tasks/<handle>.md, in the workspace and in each project. Each Marty writes only
-its own person's file, except to tick off or change a task that person owns. A new ID carries the
-writer's letter from team.md (DAT-D16), so two people never take the same one, and a task with no
-owner belongs to the person whose file it's in.
+per person instead, tasks/<handle>.md, in the workspace and in each project. New tasks go in your
+own file, and any member may change any task where it stands (git records who changed what); lint
+--fix and archive touch only your own files. A new ID carries the writer's letter from team.md
+(DAT-D16), so two people never take the same one, and a task with no owner belongs to the person
+whose file it's in.
 
 Commands (run `python3 tools/tasks.py <command> -h` for options):
 
@@ -859,7 +860,8 @@ class TaskFile:
 
     @property
     def writable(self) -> bool:
-        """This Marty may change any line here: a list outside a team, or its own person's file."""
+        """This Marty may re-file, number, and tidy lines here: a list outside a team, or its own
+        person's file. In a teammate's file it changes tasks only where they stand, one line at a time."""
         c = self.container
         return not c.team or (self.person is not None and self.person == c.team.me and not c.team.problems)
 
@@ -959,7 +961,7 @@ class TaskFile:
 
     def assign_missing_ids(self) -> list:
         self.parse()
-        if not self.writable:  # someone else's file: their Marty numbers it, with their letter
+        if not self.writable:  # someone else's file: their Marty numbers new lines, with their letter
             return []
         given = []
         for t in self.tasks:
@@ -1075,20 +1077,13 @@ def find(tid: str, include_closed: bool = True) -> Task:
     return hits[0]
 
 
-def theirs(t: Task, what: str = "changes") -> UserError:
-    return UserError(f"{t.id} is in {t.tf.whose()} and belongs to {t.owner}, so only their Marty {what} "
-                     "it: ask them, or add a task or a note of your own")
-
-
 def with_task(tid: str, fn):
-    """Find a task, then lock its list, re-read it, and run fn on the fresh copy. In someone else's
-    file in a team, only a task this Marty's person owns can be changed (ticked off, re-dated, noted)."""
+    """Find a task, then lock its list, re-read it, and run fn on the fresh copy. In a team, any
+    member may change any task, in whichever person's file it is (git records who changed what)."""
     t = find(tid)
     c, person = t.tf.container, t.tf.person
     if c.team and c.team.problems:
         raise UserError(f"{relpath(c.team.path)} needs fixing first: " + "; ".join(c.team.problems))
-    if not t.tf.writable and not t.mine and not t.tf.orphaned:
-        raise theirs(t)
 
     def attempt():
         tf = TaskFile(c, person)
@@ -1881,8 +1876,6 @@ def cmd_move(args) -> int:
     if t.tf.container.team and t.tf.container.team.problems:
         raise UserError(f"{relpath(t.tf.container.team.path)} needs fixing first: "
                         + "; ".join(t.tf.container.team.problems))
-    if not t.tf.writable and not t.tf.orphaned and not (t.tf.old_shared and t.mine):
-        raise theirs(t, "moves")  # a move rewrites the list it leaves, and that list is someone else's
     dest = resolve_target(args.to)
     dest_person = dest.write_person()
     src_c, src_person = t.tf.container, t.tf.person
@@ -2978,27 +2971,35 @@ def self_test() -> int:
         check("team: you can tick your own task in a teammate's file, in place (one changed line)",
               (rc, lines[tick].startswith("- [x] PIL-J3"), tick < lines.index("## Done"),
                len(lines) == len(jo_before.splitlines())), (0, True, True, True))
-        rc, out = run("done", "PIL-J1")
-        check("team: a teammate's own task is theirs to change", (rc, "only their Marty" in out), (2, True))
+        rc, out = run("set", "PIL-J1", "due=2026-12-31")
+        check("team: anyone may change a teammate's own task, in place",
+              (rc, any(l.startswith("- [ ] PIL-J1") and "due:2026-12-31" in l for l in read(jo_md).splitlines())),
+              (0, True))
         rc, out = run("note", "PIL-J2", "chasing")
-        check("team: for: you doesn't make it yours", rc, 2)
+        check("team: and note one that's for you", (rc, "chasing" in read(jo_md)), (0, True))
+        before = read(jo_md).splitlines()
         rc, out = run("reopen", "PIL-J3")
         lines = read(jo_md).splitlines()
         check("team: reopening in a teammate's file stays in place too",
-              (rc, any(l.startswith("- [ ] PIL-J3") for l in lines), len(lines) == len(jo_before.splitlines())),
+              (rc, any(l.startswith("- [ ] PIL-J3") for l in lines), len(lines) == len(before)),
               (0, True, True))
-        rc, out = run("move", "PIL-J3", "--to", "crew/")
-        check("team: moving out of a teammate's file is refused", (rc, "only their Marty moves" in out), (2, True))
         rc, out = run("move", "PIL-K8", "--to", "crew/")
         check("team: moving within your own files", (rc, "CRW-K2" in out,
                                                      "moved PIL-K8 → CRW-K2" in read(pil / "tasks" / "kim.md")),
               (0, True, True))
+        jo_md.write_text(read(jo_md).replace("## Open\n", "## Open\n\n- [ ] PIL-J4 Book the venue added:2026-12-10\n", 1),
+                         encoding="utf-8")
+        rc, out = run("move", "PIL-J4", "--to", "crew/")
+        crew_kim = read(crew / "tasks" / "kim.md")
+        check("team: moving a teammate's task: it lands in your list with its owner, their file keeps a tombstone",
+              (rc, "CRW-K3" in out, "owner:jo" in next((l for l in crew_kim.splitlines() if "CRW-K3" in l), ""),
+               "moved PIL-J4 → CRW-K3" in read(jo_md)), (0, True, True, True))
         rc, out = run("show", "PIL-K9")
         check("team: show finds a task in your file", (rc, "tasks/kim.md" in out), (0, True))
         rc, out = run("lint")
         check("team: lint leaves a teammate's file to them", ("jo.md" in out, "crew" in out), (False, False))
         run("lint", "--fix")
-        check("team: lint --fix never rewrites a teammate's file", read(jo_md).count("PIL-J"), 3)
+        check("team: lint --fix never rewrites a teammate's file", read(jo_md).count("PIL-J"), 4)
         run("done", "PIL-K10")
         os.environ["MARTY_TODAY"] = "2027-02-01"
         before_jo = read(jo_md)
@@ -3038,9 +3039,9 @@ def self_test() -> int:
         rc1, _ = run("set", "PIL-Z1", "owner=jo")
         rc2, out = run("move", "PIL-Z2", "--to", "pilot")
         rc3, _ = run("done", "PIL-U1")
-        check("team: a former member's files are the team's to tidy; an unlisted person's are not",
+        check("team: a former member's files are the team's to tidy, and so is anyone else's",
               (rc1, "owner:jo" in read(pil / "tasks" / "zed.md"), rc2, "moved PIL-Z2" in read(pil / "tasks" / "zed.md"),
-               rc3), (0, True, 0, True, 2))
+               rc3), (0, True, 0, True, 0))
         for bad_line, why in (("- jo: Jo Lee (j)", "doesn't read"), ("- me: Mel Ede (M)", "can't be a handle"),
                               ("- al: Al Diaz (A)\n- bo: Al Wong (B)", "first name")):
             (crew / "team.md").write_text(f"## Members\n\n- kim: Kim Park (K)\n{bad_line}\n", encoding="utf-8")

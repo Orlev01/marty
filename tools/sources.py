@@ -29,7 +29,7 @@ Commands (python3 tools/sources.py <command> -h for options):
     set NAME|PATH|URL     change a registered folder or link: --what, --use-when, --name; folders also
                           --watch / --no-watch, --look-for
     remove NAME|PATH|URL  unregister a folder or link
-    access                registered folders Claude Code can't read yet, and the setting that fixes it
+    access                registered folders your agent may ask before reading, and how to grant access
                           (exit 1 only when a registered folder is missing)
 
 Read-only except add, set, remove, and changes --mark. Python 3.8+, no dependencies.
@@ -720,7 +720,8 @@ def readable(p: Path) -> bool:
 
 def access_hint(paths: list) -> str:
     snippet = json.dumps({"permissions": {"additionalDirectories": [str(x) for x in paths]}}, indent=2)
-    return ("  Claude Code asks before reading outside this folder. To let Marty read it without asking, add it to\n"
+    return ("  Your agent may ask before reading outside this folder. To let Marty read it without asking, give\n"
+            "  your agent access to that folder. In Claude Code, add it to additionalDirectories in\n"
             "  .claude/settings.local.json (merge with what's there; only with your OK):\n"
             + "\n".join("    " + l for l in snippet.splitlines())
             + "\n  or grant it for one session with: " + " ".join(f"/add-dir {x}" for x in paths)
@@ -742,7 +743,8 @@ def cmd_access(a) -> int:
             print(f"  {s.name} — {s.attrs.get('path')} ({s.c.label})")
         print(access_hint([safe_resolve(s.path) for s in missing]))
     elif not gone:
-        print("ok: every registered folder exists and Claude Code can read it")
+        print("ok: every registered folder exists and is readable (inside the Marty folder, or granted in "
+              "Claude Code's settings)")
     return 1 if gone else 0  # a needed setting is advice, not an error
 
 
@@ -787,7 +789,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("remove", help="unregister a folder or link")
     p.add_argument("target", help="registered name, a folder's path, or a link's url")
     p.set_defaults(fn=cmd_remove)
-    p = sub.add_parser("access", help="which registered folders Claude Code can't read yet")
+    p = sub.add_parser("access", help="which registered folders your agent may ask before reading")
     p.set_defaults(fn=cmd_access)
     return ap
 

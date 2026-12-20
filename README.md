@@ -1,6 +1,6 @@
 # Marty
 
-A project manager that coaches you, built on Claude Code.
+A project manager that coaches you, run by the AI coding agent you already use: Claude Code, OpenAI's Codex CLI, or Google's Gemini CLI.
 
 Marty keeps your work moving:
 - Every commitment you mention becomes a task.
@@ -13,9 +13,9 @@ And because Marty sees how your work actually goes, it coaches you. It notices t
 
 ## What It Is
 
-Marty is a folder you open in Claude Code: small markdown files and a few deterministic Python scripts. There's no app, no database, and no separate account. Open Claude Code in the folder and Marty reads how it should work (`core/`), who you are (`me/`), and what you're working on (`workspaces/`), then runs your projects with you from that context, session after session.
+Marty is a folder you open in your coding agent: small markdown files and a few deterministic Python scripts. There's no server, no database, and no separate account. Open your agent in the folder and Marty reads how it should work (`core/`), who you are (`me/`), and what you're working on (`workspaces/`), then runs your projects with you from that context, session after session. Teammates can each use a different agent: Marty works the same in all three.
 
-Your data is plain markdown you can read, edit, or delete, kept in `me/` and `workspaces/`. Your Marty is your own git repository: you clone this template, and your copy, data and all, is saved in a private repository only you can reach. This template never holds anyone's data, so you won't see those two folders here on GitHub. Like anything in a Claude Code session, what Marty reads goes to Anthropic's API (see [Privacy](#privacy-and-backups)).
+Your data is plain markdown you can read, edit, or delete, kept in `me/` and `workspaces/`. The rest of the folder is the app: a copy of this template that you never save to, so updating it never touches your data. Your data saves to private repositories of your own, or stays on your computer; this template never holds anyone's data, so you won't see those two folders here on GitHub. Like anything in an agent session, what Marty reads goes to your agent's model provider (see [Privacy](#privacy-and-backups)).
 
 ---
 
@@ -25,21 +25,25 @@ Your data is plain markdown you can read, edit, or delete, kept in `me/` and `wo
 
 ```
 marty/
-  CLAUDE.md          ← the manifest; Claude reads this first
+  AGENTS.md          ← the rulebook every agent reads first
+  CLAUDE.md          ← loads AGENTS.md and the core files in Claude Code
+  GEMINI.md          ← the same, in Gemini CLI
   SKILLS.md          ← every skill and command, with triggers
   SPEC.md            ← the design and the reasons behind it; not needed to use Marty
   core/              ← Marty's rulebook: tasks, projects, memory, coaching posture
   skills/            ← coaching and domain skills, loaded on demand
-  tools/             ← the task engine, scaffolding, sources, your repository, team sync, transcript save, memory pass, migration
+  .agents/skills/    ← the /marty-* commands, one folder each (Codex reads them here)
+  .claude/ .gemini/  ← command wrappers for Claude Code and Gemini CLI, written by tools/agents.py
+  tools/             ← the task engine, scaffolding, sources, your repositories, team sync, transcript save, memory pass, migration
     templates/       ← blank forms scaffold.py copies (so they live with the tools), never your data:
       profile/                 becomes your me/
       workspace/               becomes each workspace; the project/ inside it becomes each project
-  .claude/commands/  ← the /marty-* slash commands
 
-  ── yours: saved in your own private repository, never in this template (so GitHub doesn't show them here) ──
+  ── yours: saved in your own private repositories, never in this template (so GitHub doesn't show them here) ──
   me/                ← about YOU, across all your workspaces (created by /marty-onboard)
     settings.md  values.md  north-star.md  me.md  decisions.md  open-threads.md
     weeks/                     your weekly plan and review, one file per week, across all workspaces
+    workspaces/                your own settings for each workspace, and where it saves
   workspaces/        ← YOUR work (created by /marty-onboard)
     acme/                      a workspace
       workspace.md             your role, key people, tools, who you report to
@@ -58,7 +62,7 @@ marty/
           sources/             what the project draws on beyond its folder
 ```
 
-**Product vs your data.** Everything outside `me/` and `workspaces/` is the product: it comes from this template, and `python3 tools/repo.py update` brings in each new version. Everything inside them is yours. They appear when you run `/marty-onboard`, and they're saved with the rest of your Marty in your own private repository, never in this template. The blank forms they start from are in `tools/templates/`. The full model is in `core/project-structure.md`.
+**The app vs your data.** Everything outside `me/` and `workspaces/` is the app: it comes from this template, and `python3 tools/repo.py update` moves it to each new version. Everything inside them is yours. They appear when you run `/marty-onboard`, and each saves to a private repository of your own if you set one up, never to this template. The blank forms they start from are in `tools/templates/`. The full model is in `core/project-structure.md`.
 
 **Files or folders?** Lists are files: a workspace's or project's tasks, decisions, open threads and sources each sit in one file, next to its `workspace.md` or `project.md`. Things that each need their own page (people, projects, meetings, workstreams) get a folder with one file per item. A project's `sources/` is a folder because `/marty-reconcile` also keeps snapshots there.
 
@@ -81,34 +85,40 @@ marty/
 ## Getting Started
 
 You need:
-- [Claude Code](https://code.claude.com/docs/en/setup), signed in with a Claude plan or an Anthropic API account. Marty runs on that usage.
+- An AI coding agent: [Claude Code](https://code.claude.com/docs/en/setup) (signed in with a Claude plan or an Anthropic API account), OpenAI's Codex CLI, or Google's Gemini CLI. Marty runs on that agent's usage.
 - git, and Python 3.8 or newer (no packages to install). On macOS, `xcode-select --install` provides both.
 - macOS or Linux. On Windows, use WSL.
 
 ```bash
 git clone https://github.com/Orlev01/marty.git
 cd marty
-claude
+claude        # or codex, or gemini
 ```
 
-If Claude Code asks whether to trust the folder, say yes. Then type **`/marty-onboard`**. It's a guided setup, one question at a time:
+If your agent asks whether to trust the folder, say yes. Then type **`/marty-onboard`** (in Codex, **`$marty-onboard`**). Every command in this README is written `/marty-…`; in Codex, type `$marty-…` instead. It's a guided setup, one question at a time:
 
 1. You, your workspace, and your current projects.
 2. "What's on your plate this week?" Marty files everything you list as tasks, then shows you your list.
-3. Optional: key people, your weekly rhythm, your connectors, coaching, your own repository, and settings. Every one is skippable.
+3. Optional: key people, your weekly rhythm, your connectors, coaching, a backup repository, and settings. Every one is skippable.
 
 Steps 1 and 2 take about ten minutes. Paste a bio, a project brief, or your to-do list to go faster.
 
-**Your own repository.** Your Marty is yours: one git repository holding the product and your data. Onboarding sets it up, or do it yourself:
+### Your data and backups
+
+The Marty folder is the app, and it never saves your data. Your data saves in its own private repositories: `me/` in one, and each workspace you want backed up in one of its own. Onboarding sets this up, or do it yourself:
+
 1. Create a completely empty **private** repository (GitHub, GitLab, anywhere): no README, `.gitignore`, or license. Don't use GitHub's Fork or "Use this template": a fork of a public repository is always public. Make sure this computer can push to it (for GitHub, run `gh auth login` once, or use an SSH key).
-2. Run `python3 tools/repo.py setup --origin <its URL>` to see the plan, then the same with `--apply`. This template becomes a remote named `marty` that you only fetch updates from, and your repository becomes `origin`. Marty checks that a GitHub repository is private and that it can reach it; for another host, which it can't check, add `--confirm-private` once you've made sure. With no repository yet, leave out `--origin`: Marty then saves on this computer only, and you can add one later.
-3. From then on Marty saves your Marty and pushes it at the start of each session and at `/marty-update` (`python3 tools/repo.py sync`). `repo_sync: off` in `me/settings.md` leaves that to you.
+2. Run `python3 tools/repo.py setup --me <its URL>` to see the plan, then the same with `--apply`. Marty checks that a GitHub repository is private and that it can reach it; for another host, which it can't check, add `--confirm-private` once you've made sure.
+3. For each workspace you want backed up too, make another empty private repository and run `python3 tools/repo.py setup --workspace <workspace> <its URL>`, then the same with `--apply`. A team workspace already has its own (see [Working as a Team](#working-as-a-team)). A workspace without one stays on this computer only.
+4. From then on Marty saves and pushes everything at the start of each session and at `/marty-update`, in one sync (`python3 tools/repo.py sync`). `repo_sync: off` in `me/settings.md` leaves that to you. `python3 tools/repo.py status` shows where each folder saves.
 
-On a second computer, clone your own repository instead of this template, then run `python3 tools/repo.py setup --apply`. Run `/marty-update` before switching computers, so the other one gets everything. A few things stay on each computer: `.claude/settings.local.json` (the memory-pass hook, folder access), folder sources (their paths are this computer's), and team workspaces (join each one there with `/marty-team join`).
+**A second computer.** Clone this template there as above, then in the new folder run `python3 tools/repo.py restore <URL of your me/ repository>`. It fetches `me/`, then every workspace that has a repository, team workspaces included. Then run `python3 tools/repo.py sync`. Run `/marty-update` before switching computers, so the other one gets everything. A few things stay on each computer: your agent's own settings for it (in Claude Code, `.claude/settings.local.json`: the memory-pass hook, folder access), folder sources (their paths are this computer's), and any workspace without a repository.
 
-**Permissions.** Claude Code asks before Marty runs a script or edits a file. During onboarding you'll approve `python3 tools/scaffold.py` (creates your folders), `python3 tools/tasks.py` (the task engine), `python3 tools/repo.py` (saves your Marty to your repository), and some file edits; later, `python3 tools/sources.py`. Choose "don't ask again" for the scripts and capture stays instant. The task and scaffolding scripts write only inside `me/` and `workspaces/`, and `repo.py` commits and pushes only to your own repository, never to this template.
+**Permissions.** Your agent may ask before Marty runs a script or edits a file. Marty's scripts all run as `python3 tools/<name>.py`; approve them for good and capture stays instant. In Claude Code they're already approved: `.claude/settings.json` allows `tasks.py`, `scaffold.py`, `sources.py`, `repo.py`, `team.py`, `save_transcript.py`, `migrate.py`, and `agents.py`, so only file edits and other commands ask. The task and scaffolding scripts write only inside `me/` and `workspaces/`, and `repo.py` and `team.py` push only to your own and your team's repositories, never to this template.
 
-**Connectors (optional).** Marty reaches your calendar, Slack, Notion, Google Drive, trackers, and meeting transcripts only through connectors: MCP servers you set up in Claude Code itself ([how](https://code.claude.com/docs/en/mcp)), or connectors you've enabled on claude.ai, which appear when Claude Code is signed in to the same account. Marty uses whatever is connected and skips the rest. Without any, everything works from what you type and paste; you just don't get the calendar glance at session start, the meeting pick-list in `/marty-process-transcript`, or app pulls in `/marty-reconcile`. `/marty-onboard sources` shows what you have.
+**Codex's sandbox.** Codex runs commands in a sandbox that may block network access. Marty's sync and update (`repo.py`, `team.py`) need to reach GitHub, so approve them when Codex asks, or allow network access in Codex's own settings.
+
+**Connectors (optional).** Marty reaches your calendar, Slack, Notion, Google Drive, trackers, and meeting transcripts only through connectors: MCP servers you set up in your agent itself. In Claude Code ([how](https://code.claude.com/docs/en/mcp)), the connectors you've enabled on claude.ai also appear when it's signed in to the same account. Codex CLI and Gemini CLI each have MCP settings of their own. Marty uses whatever is connected and skips the rest. Without any, everything works from what you type and paste; you just don't get the calendar glance at session start, the meeting pick-list in `/marty-process-transcript`, or app pulls in `/marty-reconcile`. `/marty-onboard sources` shows what you have.
 
 ---
 
@@ -179,7 +189,7 @@ Each source is one line in the project's `sources/registry.md` (or, for one that
 
 **Documents** you bring in (a deck, a contract, a handoff from another agent) are copied into the project's `evidence/` folder, or the workspace's for one that spans projects, with a one-line entry in its `README.md`. Marty reads that list at session start and a document when you ask, and files what it settles, assigns, and asks like anything else; a plan you haven't agreed to stays a proposal.
 
-Claude Code asks before reading outside the Marty folder. `/marty-sources check` shows the setting that grants access (a short JSON snippet for `.claude/settings.local.json`, or `/add-dir <path>` for one session).
+Your agent may ask before reading outside the Marty folder. `/marty-sources check` lists the folders it can't read yet and how to give it access (in Claude Code, a short JSON snippet for `.claude/settings.local.json`, or `/add-dir <path>` for one session).
 
 ---
 
@@ -189,13 +199,15 @@ Several people can each run their own Marty and share a workspace: co-founders, 
 
 You need git, and one private repository (on GitHub, say) that everyone can reach.
 
-- **One shared repository.** The shared workspace becomes its own private git repository, cloned into each person's Marty at `workspaces/<ws>/`. Your own Marty repository leaves that folder out, so saving or updating your Marty never touches the team's data.
-- **Each person writes only their own files.** Your tasks live in `tasks/<you>.md`, in the workspace and in each project. Task IDs carry your letter (`DAT-J12`), so two people never take the same one. In a teammate's file you can only tick off, re-date, or note a task that's yours. The tools enforce this, because AI agents don't reliably follow written rules about where to write.
-- **Everything else is shared, and edited in small steps:** the workspace's description, decisions, workstreams, client profiles, and team skills. When two people change the same spot, Marty shows both versions and asks which to keep.
+- **One shared repository.** The shared workspace becomes its own private git repository, cloned into each person's Marty at `workspaces/<ws>/`. Updating Marty never touches it.
+- **Anyone can change anything.** Tick off a teammate's task, re-date it, reassign it, fix a decision: it changes where it is, and git records who changed what. When a teammate changes one of your tasks, Marty tells you at the next sync.
+- **New tasks go in your own file,** `tasks/<you>.md`, in the workspace and in each project. Task IDs carry your letter (`DAT-J12`), so two people never take the same one.
+- **Edits merge.** Marty merges task lists task by task and decisions entry by entry, so two people working at once rarely clash. Only two different edits to the same task, the same decision, or the same lines of a note do: then Marty shows both versions and asks which to keep.
 - **Your brief is your work, plus one line per teammate:** how many tasks they have open, what's overdue, what they're doing, and the date of their latest task update. Ask "what's Jo working on?" for the full list.
 - **Private stays private.** Your `me/` never enters the shared repository, and neither do your notes on teammates, your own settings for the workspace (your role, your calendar), or raw meeting transcripts. The background memory pass never writes there.
+- **Sharing one project with someone outside the team** (a contractor, a client). Access is per repository, so anyone you invite sees the whole workspace. Instead, Marty can move that one project into a team workspace of its own, with its own repository and just the people who should see it (`python3 tools/team.py share-project`, which shows its plan before changing anything).
 
-`/marty-team setup <workspace>` turns a workspace into a team workspace: it lists what to check before sharing, and shows its plan before changing anything. A teammate runs `/marty-team join <url> <workspace>`. After that, Marty syncs at the start of each session, after filing a meeting, and at `/marty-update`. Details: `core/project-structure.md` (Team workspaces).
+`/marty-team setup <workspace>` turns a workspace into a team workspace: it lists what to check before sharing, and shows its plan before changing anything. A teammate runs `/marty-team join <url> <workspace>`. After that, Marty syncs at the start of each session (along with your own data), after filing a meeting, and at `/marty-update`. Details: `core/project-structure.md` (Team workspaces).
 
 ---
 
@@ -237,11 +249,13 @@ The everyday ones:
 
 Also: `/marty-new-workspace`, `/marty-new-project`, `/marty-team`, `/marty-sources`, `/marty-roadmap`, `/marty-reconcile`, `/marty-thread-review`, `/marty-close-project`, and more. The full list, grouped, is in `SKILLS.md`, or run `/marty-skills`.
 
+In Codex, type each as `$marty-…` (`$marty-plan`), or pick it from `/skills`. Each command lives once, in `.agents/skills/marty-<name>/SKILL.md`; `python3 tools/agents.py` writes the Claude Code and Gemini CLI wrappers from it.
+
 ---
 
-## Background Memory Pass (Optional)
+## Background Memory Pass (Optional, Claude Code Only)
 
-By default, Marty writes as things happen in the session, and `/marty-update` checkpoints. If you want a safety net, a Stop hook (a command Claude Code runs after each reply) can send each exchange to a small, cheap model. It catches commitments, decisions, and patterns the conversation didn't stop to record.
+By default, Marty writes as things happen in the session, and `/marty-update` checkpoints. In Claude Code, if you want a safety net, a Stop hook (a command Claude Code runs after each reply) can send each exchange to a small, cheap model. It catches commitments, decisions, and patterns the conversation didn't stop to record. Codex and Gemini CLI don't have it: there, in-session writes and `/marty-update` are the checkpoints.
 
 A deny-by-default write gate (`tools/memory_gate.py`) limits it in code:
 - It can only add lines to memory and task files. It can add a task, but never tick, change, hide, or delete anything.
@@ -268,33 +282,26 @@ Your changes go in `me/`, so updates never fight them:
 python3 tools/repo.py update
 ```
 
-It fetches this template's new version, lists what's new, and merges it into your Marty. (Not `/marty-update`, which saves the conversation to your files.) It needs your own repository set up first (Getting Started). `python3 tools/repo.py update --check` only lists what's new. Save first: Marty does at the start of each session, or run `python3 tools/repo.py sync`. Your data is never touched, because the template has no files in `me/` or `workspaces/`. If you edited a product file that the template changed too, the update stops and lists it. In each file, keep your edit, take the template's, or combine them, delete the conflict-marker lines, then run `python3 tools/repo.py sync`. Changes you make in `me/` never conflict (see [Customising](#customising)).
+It moves the app to this template's latest version and lists what's new. (Not `/marty-update`, which saves the conversation to your files.) `python3 tools/repo.py update --check` only lists what's new. Your data is never touched: it isn't part of the app. If you edited a product file, the update first copies your version to `me/_product-edits/<date>/`, then puts the template's back, so nothing is lost and nothing needs merging. Move what you want to keep into `me/` (see [Customising](#customising)). Start a new session afterwards, so your agent reads the new version.
 
-**Does `git remote -v` show `origin` as this template (github.com/Orlev01/marty)?** Then you set up Marty before it became your own repository, and git ignored your data instead of saving it. Update the old way once, with `git pull`. If you gave `me/`, `workspaces/`, or a workspace folder its own git repository as a backup, move that `.git` folder somewhere safe first, or its files stay out of your Marty's repository. Then run `python3 tools/repo.py setup --origin <URL of your empty private repository>` to see the plan, the same with `--apply`, and `python3 tools/repo.py sync`. Until you do, `git status` lists `me/` and `workspaces/` as new: they're no longer ignored, because they now belong in your own repository.
+A team that keeps its own fork of the template can point updates at it: set the `MARTY_TEMPLATE_URL` environment variable to the fork's URL. The fork holds only the app, never anyone's data.
 
-**Cloned before 12 December 2026?** The template's history was replaced that day, so `git pull` stops with an error about divergent branches or unrelated histories. Nothing of yours is lost; git never tracked your data then.
-- If you have `me/` and `workspaces/` folders, run `git fetch origin`, then `git reset --hard origin/main`. It updates the product files and leaves your two folders alone. It also discards any edits you made to product files, so copy those somewhere first. Then set up your own repository as in the paragraph above.
-- If you have `missions/` or `memory/` folders, follow the next paragraph. The migration moves you onto the new history by itself.
+**Set up before this version?** If your Marty folder has no `AGENTS.md`, it's from before the app and your data were kept apart: it saved both in one repository (or left your data out of git), so `repo.py update` can't move it. Bring your data into a fresh copy instead:
 
-**Added or changed a blank form before 14 December 2026?** The forms now live in `tools/templates/` (until 12 December, `core/templates/`), named for what they create: `profile/` (was `me/`), `workspace/` (was `workspaces/{workspace}/`), and `workspace/project/` (was `workspaces/{workspace}/projects/{project}/`), with `person.md`, `week.md` and `workstream.md` as the single-file forms. Put your version under `me/templates/` at the new path, where Marty looks first and updates never reach, moving each file rather than its folder (`tools/templates/README.md` lists every old and new path). `scaffold.py` lists any copy it still finds under the old names.
+1. Clone a fresh copy beside the old folder: `git clone https://github.com/Orlev01/marty.git marty-new`.
+2. In the new folder, run `python3 tools/repo.py adopt <old folder>` to see what it copies, then the same with `--apply`. It brings `me/` and `workspaces/` across (team workspaces keep their own history), plus Claude Code's settings for this computer, if any. The old folder isn't changed: it's your backup.
+3. Create a **new**, completely empty private repository for `me/`, and run `python3 tools/repo.py setup --me <its URL>`, then the same with `--apply`. Don't reuse your old Marty's repository: it holds the app too. Keep it as an archive. Add `--workspace` for each workspace you want backed up (adopt lists them).
+4. Run `python3 tools/repo.py sync`, then open your agent in the new folder. Once all is well, you can rename the folders so the new one has the old name.
 
-**Coming from an older Marty** (one with `missions/`, `memory/`, and `people/` folders, before workspaces)? A plain `git pull` may refuse, because onboarding used to write your answers into tracked files. Run the migration straight from the new code instead:
-
-```bash
-git fetch origin
-git show origin/main:tools/migrate.py | python3 - --workspace "Acme"           # shows the plan
-git show origin/main:tools/migrate.py | python3 - --workspace "Acme" --apply   # does it
-```
-
-If `git pull` already worked, the new code is in place: run `python3 tools/migrate.py --workspace "Acme"`, then the same with `--apply`.
-
-It backs up anything you edited to `me/_from-old-layout/`, pulls, and moves your data into the new folders:
+**Older still** (your old folder has `missions/` and `memory/`, from before workspaces)? Do steps 1 and 2. Adopt brings those folders across, but not your edits to files the template owned then: copy `core/values.md`, `core/north-star.md`, `core/active-config.md` and `sources.md` from the old folder to the same places in the new one, and an edited `core/active-analogy.md` to `me/analogy.md`. Then, in the new folder, run the migration, `python3 tools/migrate.py --workspace "Acme"` to see the plan and the same with `--apply`. It moves your data into the new folders, and writes its report to `me/_from-old-layout/`:
 - memory goes to `me/`
 - missions become projects in the workspace you name
 - open threads become workstreams
 - your settings carry over; check `name:` and `coaching:` in `me/settings.md` afterwards
 
-Then run `/marty-thread-review` on each project to turn the old `**Open:**` markers into tasks.
+Then do steps 3 and 4, and run `/marty-thread-review` on each project to turn the old `**Open:**` markers into tasks.
+
+**Added or changed a blank form before 14 December 2026?** The forms now live in `tools/templates/` (until 12 December, `core/templates/`), named for what they create: `profile/` (was `me/`), `workspace/` (was `workspaces/{workspace}/`), and `workspace/project/` (was `workspaces/{workspace}/projects/{project}/`), with `person.md`, `week.md` and `workstream.md` as the single-file forms. Put your version under `me/templates/` at the new path, where Marty looks first and updates never reach, moving each file rather than its folder (`tools/templates/README.md` lists every old and new path). `scaffold.py` lists any copy it still finds under the old names.
 
 ---
 
@@ -306,22 +313,23 @@ Then run `/marty-thread-review` on each project to turn the old `**Open:**` mark
 - **Coach from the evidence.** Coaching names what the work shows, with specifics, then gives one instruction, not five.
 - **Inner before outer.** When a situation involves both managing yourself and managing others, Marty addresses the inner work first.
 - **Composable.** Small single-purpose files. Skills load on demand; core rarely changes.
-- **Your Marty is yours.** Your copy is your own repository, data and all. The template only sends updates.
+- **The app and your data stay apart.** The Marty folder is the app, replaced by each update; your data saves to repositories of your own.
+- **Any agent.** One rulebook (`AGENTS.md`) and one set of commands, for Claude Code, Codex CLI, and Gemini CLI.
 
 ---
 
 ## Privacy and Backups
 
-Your data is stored as plain files in `me/` and `workspaces/`, saved with the rest of your Marty in its own repository: on your computer, and on your private `origin` if you set one up. Like any Claude Code session, what Marty reads is sent to Anthropic's API to produce responses (and the optional memory pass sends each exchange to a small model). Check your organisation's policy before keeping work data here, and before pushing it to a repository outside your organisation.
+Your data is stored as plain files in `me/` and `workspaces/`: on your computer, and in the private repositories you set up for them. Like any agent session, what Marty reads is sent to your agent's model provider (Anthropic, OpenAI, or Google) to produce responses, and the optional memory pass in Claude Code sends each exchange to a small model. Check your organisation's policy before keeping work data here, and before pushing it to a repository outside your organisation.
 
-- Claude Code keeps its own session logs (under `~/.claude/projects/`), apart from Marty's folders.
-- Raw meeting transcripts are saved beside their notes in `meetings/transcripts/`. Treat them as sensitive: they go to your own private repository with everything else, but a team workspace keeps them on your machine.
+- Your agent keeps its own session logs (Claude Code's are under `~/.claude/projects/`), apart from Marty's folders.
+- Raw meeting transcripts are saved beside their notes in `meetings/transcripts/`. Treat them as sensitive: they go to the workspace's own private repository, if it has one, but a team workspace keeps them on your machine.
 - A team workspace is shared: everyone in it can read every file it holds, so nothing private goes there. Its `.gitignore` keeps raw transcripts on your machine.
 - Marty drafts messages and reports; it sends or posts nothing unless you explicitly tell it to.
-- `repo.py` never pushes to this template (its push URL is disabled), and checks that a GitHub repository is private before its first push there.
+- `repo.py` never pushes to this template (it disables the app's push to it), and checks that a GitHub repository is private before it pushes there.
 - The memory pass's log, locks, and temporary files stay on each machine, out of git.
 
-**Backups.** Your private repository is the backup: each sync pushes your Marty there, data included, with its full history. Without one, back up the Marty folder like any important folder (Time Machine, a synced drive). Never use a GitHub fork of this template for it: a fork of a public repository is always public.
+**Backups.** Your private repositories are the backup: each sync pushes `me/` and every workspace that has one, with full history. A folder without one is on this computer only, so back up the Marty folder like any important folder (Time Machine, a synced drive). Never use a GitHub fork of this template for your data: a fork of a public repository is always public.
 
 ---
 

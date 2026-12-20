@@ -1,8 +1,8 @@
 # core/
 
-Marty's rulebook: how it captures tasks, opens a session, files what you tell it, and coaches. `CLAUDE.md` loads seven of these files at the start of every session; Marty reads `memory.md` and `project-structure.md` when it needs them.
+Marty's rulebook: how it captures tasks, opens a session, files what you tell it, and coaches. `AGENTS.md` has every agent read seven of these files at the start of every session (`CLAUDE.md` and `GEMINI.md` load them directly); Marty reads `memory.md` and `project-structure.md` when it needs them.
 
-None of your data lives here. Your files are in `me/` and `workspaces/`, at the top of your Marty folder. They're saved in your own private repository, never in this template, so GitHub doesn't show them here. The blank forms Marty copies from are in [`tools/templates/`](../tools/templates/).
+None of your data lives here. Your files are in `me/` and `workspaces/`, at the top of your Marty folder. They save to your own private repositories, or stay on your computer, never in this template, so GitHub doesn't show them here. The blank forms Marty copies from are in [`tools/templates/`](../tools/templates/).
 
 | File | What it decides |
 |------|-----------------|

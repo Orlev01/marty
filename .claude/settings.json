@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 tools/tasks.py:*)",
+      "Bash(python3 tools/scaffold.py:*)",
+      "Bash(python3 tools/sources.py:*)",
+      "Bash(python3 tools/repo.py:*)",
+      "Bash(python3 tools/team.py:*)",
+      "Bash(python3 tools/save_transcript.py:*)",
+      "Bash(python3 tools/migrate.py:*)",
+      "Bash(python3 tools/agents.py:*)"
+    ]
+  }
+}

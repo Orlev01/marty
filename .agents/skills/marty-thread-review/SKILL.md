@@ -1,6 +1,8 @@
 ---
+name: marty-thread-review
 description: Hygiene pass — stale or bloated workstreams, threads, decisions, and tasks; walk each with a recommendation
-disable-model-invocation: true
+metadata:
+  invocation: user-only
 ---
 
 Interactive hygiene pass over a project's (or workspace's) living state: workstreams, threads, decisions, and tasks. It classifies everything, walks the flagged items one at a time with a recommendation, and executes the full edit (file + knowledge-map row + task links) on [client]'s call. Run on demand, roughly weekly or when things feel stale. It's a deliberate ritual, never a background sweep, and it no-ops cleanly when nothing is flagged.

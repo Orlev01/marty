@@ -1,6 +1,6 @@
 # Settings
 
-Your Marty settings. Read at session start and by the `tools/` scripts. Keep the `- key: value` format, one per line; anything after `#` is a comment. Yours, saved with the rest of your Marty in your own repository.
+Your Marty settings. Read at session start and by the `tools/` scripts. Keep the `- key: value` format, one per line; anything after `#` is a comment. Yours: it saves with the rest of `me/`, in your own private repository if you set one up.
 
 ## You
 
@@ -26,9 +26,9 @@ The coaching frame is the cornerman (`core/active-analogy.md`). To use your own,
 
 ## Background and connectors
 
-- memory_mode: manual            # auto = after each exchange, a background pass sends it to memory_pass_model to catch what wasn't written (needs the hook: "Hook setup" in tools/README.md) · manual = in-session writes and /marty-update only
+- memory_mode: manual            # auto = after each exchange, a background pass sends it to memory_pass_model to catch what wasn't written (Claude Code only; needs the hook: "Hook setup" in tools/README.md) · manual = in-session writes and /marty-update only
 - memory_pass_model: claude-haiku-4-5
-- repo_sync: on                  # on = once your own repository is set up (tools/repo.py setup), Marty saves and pushes this Marty at session start and at /marty-update · off = only when you ask
+- repo_sync: on                  # on = Marty saves and pushes me/ and your private workspace repositories at session start and at /marty-update · off = only when you ask (team workspaces still sync)
 - calendar_at_session_start: on  # off = skip the calendar glance at session start
 - transcript_source_granola: ask # ask = offer recent meetings from the Granola connector · auto = pull the latest (and say so) · off = never mention
 - transcript_source_gmeet: ask    # Google Meet transcripts via Drive, same three modes

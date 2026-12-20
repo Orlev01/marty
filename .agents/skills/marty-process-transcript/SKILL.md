@@ -1,4 +1,5 @@
 ---
+name: marty-process-transcript
 description: After a meeting — route the transcript to a project, save it, write the meeting note, capture tasks and decisions, update people
 ---
 
@@ -52,10 +53,10 @@ The base name is `{type}-{label}-{date}` (label = lastname / firstname / topic; 
 Save the transcript exactly as provided to `meetings/transcripts/{base}.md` via `tools/save_transcript.py`. Never retype transcript text through the model.
 
 - Transcript exists as a file → `python3 tools/save_transcript.py --from-file {src} {dest}`
-- Transcript was pasted into the conversation → `python3 tools/save_transcript.py --from-session {dest} --anchor-start "{first ~8 words, verbatim}" --anchor-end "{last ~8 words, verbatim}"`. The script pulls the paste straight from the session .jsonl and saves the slice between the anchors inclusive.
-- Transcript was fetched through a connector (Step 1) → the same `--from-session` command with anchors: when no pasted message matches, the script searches connector results too, including large ones Claude Code saved to a file.
+- Transcript was pasted into the conversation → `python3 tools/save_transcript.py --from-session {dest} --anchor-start "{first ~8 words, verbatim}" --anchor-end "{last ~8 words, verbatim}"`. The script pulls the paste straight from the session .jsonl and saves the slice between the anchors inclusive. `--from-session` reads Claude Code's session log, so it's Claude Code only: in another agent, write the file directly, exactly as pasted, and say so.
+- Transcript was fetched through a connector (Step 1) → in Claude Code, the same `--from-session` command with anchors: when no pasted message matches, the script searches connector results too, including large ones Claude Code saved to a file. In another agent, write the file directly, as above.
 
-The script prints a byte count and the first/last 80 chars: check they match the transcript's real start and end before moving on. If the script fails or the check looks wrong, fall back to writing the file directly and say so. Transcripts stay in this folder, and go only to [client]'s own private repository with the rest of this Marty (in a team workspace, its `.gitignore` keeps `meetings/transcripts/` on [client]'s machine). They may contain sensitive content: never share them, and redact identifying details if one ever goes anywhere else.
+The script prints a byte count and the first/last 80 chars: check they match the transcript's real start and end before moving on. If the script fails or the check looks wrong, fall back to writing the file directly and say so. Transcripts stay in this folder, and go only to the workspace's own private repository, if it has one (in a team workspace, its `.gitignore` keeps `meetings/transcripts/` on [client]'s machine). They may contain sensitive content: never share them, and redact identifying details if one ever goes anywhere else.
 
 ## Step 8 — Capture the tasks
 Every action from Step 5, [client]'s and everyone else's, in one batch (`add-batch --file workspaces/.batch.json`, as in `core/tasks.md`). Each gets `src:` set to the base name. Fill `owner`, `due`, and `for` from what was said, and use defaults for the rest. Actions that already exist as tasks get `tasks.py set` / `note` instead of a twin. Tasks completed in the meeting get `tasks.py done`. Keep the IDs the tool prints: the note cites them.

@@ -42,14 +42,15 @@ Defaults are not guesses to confirm. Write the task, say it in one line ("Added 
 
 ## In a team workspace
 
-Several people's Martys share the workspace (`core/project-structure.md`, Team workspaces), and `tasks.py` keeps them from colliding:
+Several people's Martys share the workspace (`core/project-structure.md`, Team workspaces). Anyone may change any task, and `tasks.py` keeps new ones from colliding:
 
-- **Your tasks go in your own file**, `tasks/<your handle>.md`. `add` always writes there, so `--to` names the project as usual.
+- **Your new tasks go in your own file**, `tasks/<your handle>.md`. `add` always writes there, so `--to` names the project as usual.
 - **Owners are handles.** A task with no owner belongs to the person whose file it's in. Say `--owner Jo` or `--owner me` as usual; the tool writes `owner:jo`, or leaves the owner out in your own file. A task you capture for a teammate stays in your file with their handle, and your brief shows it as one you're waiting on.
-- **IDs carry the writer's letter** from `team.md` (`DAT-D16`, `DAT-J3`), continuing from the list's old plain numbers, so two people never take the same ID.
-- **Someone else's file is theirs.** You can tick off, re-date, or note a task you own in it, and it changes in place. Anything else there (their own tasks, adding or moving) is refused: ask them, or add your own task. Never edit their file by hand instead; `team.py sync` won't commit it. `lint --fix` and `archive` touch only your files, and `brief` numbers only your own new lines.
+- **IDs carry your letter** from `team.md` (`DAT-D16`, `DAT-J3`), continuing from the list's old plain numbers, so two people never take the same ID.
+- **Any task can be changed, in any file.** Tick it off, re-date it, note it, reassign it, drop it, or move it, and it changes in place, in whichever file it's in. `lint --fix` and `archive` touch only your own files, and `brief` numbers only your own new lines.
+- **Git records who changed what.** Sync tells you which of your tasks (ones you own, or in your files) a teammate changed.
 - **Your brief is your work**: what you own, what's in your files, and what someone owes you. Each teammate gets one line: open tasks, overdue, what they're doing, and their last update (the newest date on a task in their files, as of your last sync). For their whole list: `python3 tools/tasks.py list --owner jo --workspace <ws>` (a handle or a name). `--owner others` lists only what you're waiting on: teammates' tasks in your files, or for you.
-- **Sync** after capturing or changing tasks in a team workspace: `python3 tools/team.py sync`, so teammates see them (when else it runs: `core/project-structure.md`, Team workspaces).
+- **Sync** after capturing or changing tasks in a team workspace: `python3 tools/team.py sync` (or `python3 tools/repo.py sync`, which syncs everything), so teammates see them (when else it runs: `core/project-structure.md`, Team workspaces).
 
 ## Capture rules
 
@@ -76,9 +77,9 @@ python3 tools/tasks.py person dana --workspace acme
 python3 tools/tasks.py brief | list | week | milestones | projects | lint
 ```
 
-**Several tasks at once** (a meeting, a brain dump): write the JSON array to `workspaces/.batch.json` with the Write tool, then run `python3 tools/tasks.py add-batch --file workspaces/.batch.json`. One call, no shell quoting to get wrong, and the tool deletes the `.batch` file once applied. Each item is `{"to": "...", "title": "...", "due": "fri", "owner": "Sam", "status": "waiting", "pri": "P1", "for": "Dana", "ws": "...", "ms": "M2", "src": "...", "note": "..."}`, and only `title` is required. The whole batch is validated before anything is written.
+**Several tasks at once** (a meeting, a brain dump): write the JSON array to `workspaces/.batch.json` with your agent's file tool, then run `python3 tools/tasks.py add-batch --file workspaces/.batch.json`. One call, no shell quoting to get wrong, and the tool deletes the `.batch` file once applied. Each item is `{"to": "...", "title": "...", "due": "fri", "owner": "Sam", "status": "waiting", "pri": "P1", "for": "Dana", "ws": "...", "ms": "M2", "src": "...", "note": "..."}`, and only `title` is required. The whole batch is validated before anything is written.
 
-`--to` takes `ws/project`, a project slug, a workspace slug, or `ws/` for the workspace list. With one workspace it can be omitted. Editing a `tasks.md` by hand is fine too (in a team workspace, only your own `tasks/<handle>.md`). Keep the line format, and run `python3 tools/tasks.py lint --fix` afterwards to assign missing IDs and re-file closed tasks.
+`--to` takes `ws/project`, a project slug, a workspace slug, or `ws/` for the workspace list. With one workspace it can be omitted. Editing a `tasks.md` by hand is fine too. Keep the line format, and run `python3 tools/tasks.py lint --fix` afterwards to assign missing IDs and re-file closed tasks (in a team workspace it does that only in your own files, so add new lines only to your own `tasks/<handle>.md`).
 
 **Re-dating.** Moving a task's due date later increments `moved`. That's deliberate: it's one of the coaching signals below. Moving it earlier doesn't count; say so in the confirmation ("moved earlier, not a slip").
 
@@ -107,5 +108,5 @@ Patterns seen twice or more (across sessions or reviews) go to `me/me.md` as beh
 - **IDs never repeat.** Moves leave a tombstone, archived tasks still count, and a key is never reissued, even after its project or workspace is archived.
 - Done tasks stay under `## Done` for context. `/marty-thread-review` runs `tasks.py archive` to move ones closed more than 30 days ago into `_archive/tasks-done.md` (in a team workspace, `_archive/tasks-done-<handle>.md`, your own tasks only).
 - A task that no longer matters is dropped with a reason, never deleted. The record of what was abandoned is coaching evidence.
-- The background memory pass (`memory_mode: auto`) may add tasks it heard committed to, as new open lines without an ID; the next `tasks.py` run (the brief, or any change) gives them one. It can't complete, change, hide, or drop a task (`core/memory.md`). Its additions show up in the brief like any other task.
+- The background memory pass (`memory_mode: auto`; Claude Code only) may add tasks it heard committed to, as new open lines without an ID; the next `tasks.py` run (the brief, or any change) gives them one. It can't complete, change, hide, or drop a task (`core/memory.md`). Its additions show up in the brief like any other task.
 - `tasks.py` locks each write, so parallel sessions and the memory pass never overwrite each other's changes.

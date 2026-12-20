@@ -1,4 +1,5 @@
 ---
+name: marty-review
 description: Weekly review — done vs planned, what slipped and why, project health, and the one pattern worth naming
 ---
 
@@ -49,7 +50,7 @@ At `coaching: light`, this step is where all the week's coaching lands. At `stan
 
 If `me/values.md` or `me/north-star.md` still holds template prompts, offer once: "Want to spend five minutes on your values so I can hold you to them? (`/marty-onboard coaching`)" The offer goes on the **Asked:** line too; skip it if any of the last four week files shows it.
 
-If `python3 tools/repo.py status` shows no repository of [client]'s own (none yet, or `origin` is the Marty template), offer once: "Want your Marty backed up, with its history, in a private repository of yours? (`/marty-onboard repo`)" Same **Asked:** rule.
+If `me/` has no repository of its own yet, offer once: "Want your Marty data backed up, with its history, in a private repository of yours? (`/marty-onboard repo`)" Same **Asked:** rule.
 
 ## Step 5: Write
 

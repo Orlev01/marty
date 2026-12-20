@@ -1,4 +1,5 @@
 ---
+name: marty-new-project
 description: Create a project in a workspace, usable immediately with defaults, then capture its first tasks
 ---
 
@@ -6,7 +7,7 @@ Create a project and get it moving. A project is active the moment it exists, wi
 
 ## Arguments
 
-`$ARGUMENTS` = the project name, optionally prefixed with a workspace slug and `/`. If empty, ask for a name.
+The text after the command is the project name, optionally prefixed with a workspace slug and `/`. If there's none, ask for a name.
 
 ## Protocol
 

@@ -1,4 +1,5 @@
 ---
+name: marty-update
 description: Checkpoint — write this conversation's unwritten tasks, decisions, workstream moves, and what it showed about how you work
 ---
 
@@ -44,7 +45,7 @@ Write everything from this conversation that isn't on disk yet, so nothing lives
 
 5. **Team workspaces:** if any written file is in a workspace with a `team.md`, run `python3 tools/team.py sync` so teammates get it. Report what it says about their changes in one line, and stop on a conflict to settle it with [client].
 
-6. **This Marty:** run `python3 tools/repo.py sync --auto`, which saves this Marty and pushes it to [client]'s own repository (it does nothing until that's set up, or with `repo_sync: off`). Mention it only if it brought in another computer's changes or stopped on a conflict.
+6. **[client]'s own repositories:** run `python3 tools/repo.py sync --auto`, which saves `me/` and each private workspace that has a repository of its own, and pushes them (it does nothing for a folder without one, or with `repo_sync: off`). Mention it only if it brought in another computer's changes or stopped on a conflict.
 
 7. **Report**, one line per change:
    - "Added WEB-14: send Dana the deck (due Fri)"

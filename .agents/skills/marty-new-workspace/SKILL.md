@@ -1,4 +1,5 @@
 ---
+name: marty-new-workspace
 description: Create a workspace (an employer, a client, your own business, or personal life) to hold projects
 ---
 
@@ -6,7 +7,7 @@ Create a workspace: the ongoing area of [client]'s life that holds projects, peo
 
 ## Arguments
 
-`$ARGUMENTS` = the workspace's name ("Acme", "Personal", "Northwind (client)"). If empty, ask for one before doing anything.
+The text after the command is the workspace's name ("Acme", "Personal", "Northwind (client)"). If there's none, ask for one before doing anything.
 
 ## Protocol
 

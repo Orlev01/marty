@@ -1,4 +1,5 @@
 ---
+name: marty-foundations-first-explainer
 description: Teach a topic bottom-up, A to Z, each concept built on the last. Use when [client] asks for a from-the-ground-up explanation or a step-by-step walkthrough.
 ---
 

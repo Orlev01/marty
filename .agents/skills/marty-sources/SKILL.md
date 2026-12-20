@@ -1,4 +1,5 @@
 ---
+name: marty-sources
 description: See and manage what a workspace or project draws context from — connected apps, folders anywhere on this machine, and links
 ---
 
@@ -28,7 +29,7 @@ Confirm, then run:
 ```
 python3 tools/sources.py add --to <target> --path <path> --name "<short name>" --what "<what>" --use-when "<topics>" [--watch --look-for "<what matters>"]
 ```
-If the tool prints the access hint, Claude Code will ask each time it reads outside the Marty folder. Show [client] the JSON and offer to add the folder to `permissions.additionalDirectories` in `.claude/settings.local.json`. Apply it only on an explicit yes, and merge it into the file without replacing other settings. Otherwise, mention `/add-dir <path>` for a single session.
+If the tool prints the access hint, your agent may ask each time it reads outside the Marty folder. In Claude Code, show [client] the JSON and offer to add the folder to `permissions.additionalDirectories` in `.claude/settings.local.json`. Apply it only on an explicit yes, and merge it into the file without replacing other settings. Otherwise, mention `/add-dir <path>` for a single session. In another agent, grant the folder the way that agent adds a directory, if it needs it.
 
 If a workstream's material lives in that folder, offer to point its `knowledge-map.md` row at it (**Read first** / **Also check**).
 
@@ -52,7 +53,7 @@ Run `python3 tools/sources.py remove <name>` (a link can also be named by its ad
 
 Run `python3 tools/sources.py access` and report:
 - folders that are missing: fix the path or remove them
-- folders Claude Code can't read yet: offer the setting, as above
+- folders your agent can't read yet: offer the setting, as above
 
 ## peek
 
@@ -65,5 +66,5 @@ To add a Slack channel, Notion page, Google Doc, repo, or tracker, add a line to
 ## What this does NOT do
 
 - Copy files into Marty (that's `evidence/`), or index a folder's contents.
-- Change Claude Code settings without an explicit yes.
+- Change your agent's settings without an explicit yes.
 - Read beyond the quick look unless the conversation needs it.

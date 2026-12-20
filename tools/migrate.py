@@ -739,13 +739,14 @@ def main(argv=None) -> int:
     if plan.notes:
         report += ["", "## Check these", ""] + [f"- {n}" for n in plan.notes]
     report += ["", "## Next", "",
-               "- Open Claude Code here. Session start runs the new brief.",
+               "- Open your agent here (Claude Code, Codex CLI, or Gemini CLI). Session start runs the new brief.",
                "- Run `/marty-thread-review <project>` on each project: it turns the old **Open:** markers "
                "in workstreams/ into tasks and tidies the knowledge map.",
                "- Your old persistent decisions and threads are in me/. Move anything specific to one "
                "workspace into that workspace's decisions.md / open-threads.md (`/marty-thread-review me`).",
-               "- Make this Marty your own repository, so your data is saved with history: "
-               "`python3 tools/repo.py setup --origin <url of an empty private repository>` (README, Updating)."]
+               "- Back up me/ in a private repository of its own, so your data is saved with history: "
+               "`python3 tools/repo.py setup --me <url of an empty private repository> --apply`, then "
+               "`python3 tools/repo.py sync` (README, Your data and backups)."]
     if a.apply:
         out = backup / "MIGRATION.md"
         if out.exists():  # the first report stays; later runs get their own

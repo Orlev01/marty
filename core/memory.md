@@ -29,7 +29,7 @@ Rule of thumb: actions become tasks, reasoning goes to decisions, the story goes
 2. **Explicit.** [client] says "remember this" or similar.
 3. **Recognised moments.** A decision is reached or deferred; Marty and [client] disagree; Marty was wrong about [client]; a pattern recurs (seen twice or more); a workstream or thread meaningfully advances.
 4. **Checkpoints.** `/marty-update`, mid-session or before closing.
-5. **The background pass** (`memory_mode: auto` in `me/settings.md`). See below.
+5. **The background pass** (`memory_mode: auto` in `me/settings.md`; Claude Code only, optional). See below.
 
 1 to 4 are visible file edits (or printed task lines) [client] can approve, reject, or revise. 5 is auditable in `me/memory-pass.log` and the diffs themselves.
 
@@ -88,7 +88,9 @@ At session start Marty reads Active sections only, and with more than three acti
 
 ## Background Memory Pass
 
-The Stop hook (registered in `.claude/settings.local.json`; setup in `tools/README.md`) runs `tools/memory_pass.py` after each exchange, gated by `memory_mode` in `me/settings.md`:
+Claude Code only, and optional. In another agent there's no background pass: in-session writes and `/marty-update` are the checkpoints.
+
+A Claude Code Stop hook (registered in `.claude/settings.local.json`; setup in `tools/README.md`) runs `tools/memory_pass.py` after each exchange, gated by `memory_mode` in `me/settings.md`:
 
 - `memory_mode: manual`: the hook exits immediately. In-session writes and `/marty-update` are the checkpoints.
 - `memory_mode: auto`: the hook detaches a worker, so the conversation never waits. The worker extracts the last exchange with deterministic code, then sends it to a headless pass on `memory_pass_model` (a small, cheap model) that applies the routing above, within the files it's allowed to touch. Usually it writes nothing.

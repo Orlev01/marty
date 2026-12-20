@@ -1,6 +1,8 @@
 ---
+name: marty-reconcile
 description: Refresh a project from its registered sources — pull, snapshot, cross-reference, propose task and decision updates
-disable-model-invocation: true
+metadata:
+  invocation: user-only
 ---
 
 Refresh a project from its registered sources: pull the latest, snapshot it, cross-reference it against the project's tasks, decisions, and workstreams, and propose updates. This is the general refresh engine for ANY project. Each project's specifics live in its own `config/marty-reconcile.md`, never here. Run on demand: `/marty-reconcile [project] [--since 7d] [--no-update] [--dry-run]`.
@@ -25,7 +27,7 @@ Then run `python3 tools/tasks.py list --to {ws}/{p} --json` for the open tasks. 
 
 ## Phase 2 — Pull + snapshot (multi-source)
 
-For each connected-app source: window = `--since` if given; otherwise the source's `lookback` (default `7d`), stretched back to its watermark in `state.md` when that's older, so nothing since the last pull is skipped (cap it at 30 days and say when capped). Oldest = now − window. Pull by type (find the MCP tools with ToolSearch):
+For each connected-app source: window = `--since` if given; otherwise the source's `lookback` (default `7d`), stretched back to its watermark in `state.md` when that's older, so nothing since the last pull is skipped (cap it at 30 days and say when capped). Oldest = now − window. Pull by type, with the connector tools your agent has (the names below are examples):
 - **slack**: `slack_read_channel` (oldest = Oldest) + `slack_read_thread` for real discussion; resolve names.
 - **notion**: `notion-fetch` / `notion-search`; content edited since Oldest.
 - **gdoc**: check `modifiedTime` in Google Drive; if it changed, read the file content.

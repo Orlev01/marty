@@ -2,42 +2,44 @@
 """Marty team tool: set up, join, check, and sync a workspace that several people's Martys share.
 
 A team workspace is an ordinary workspace folder that is also its own git repository, cloned into
-each person's Marty at workspaces/<ws>/. Each person's own Marty repository leaves that folder out
-(its name is in their workspaces/.gitignore), so saving or updating their Marty never touches it. Its team.md lists the
-people, one line each:
+each person's Marty at workspaces/<ws>/. The Marty folder's own repository (the app) leaves
+workspaces/ out, so updating Marty never touches it. Its team.md lists the people, one line each:
 
     ## Members
     - dana: Dana Reyes (D)      handle: their task files are tasks/dana.md; D: their task IDs' letter
     ## Former members
-    - sam: Sam Hill (S)         someone who left: the team may tidy their files
+    - sam: Sam Hill (S)         someone who left
 
-Each person's Marty writes only that person's own files: tasks/<handle>.md in the workspace and in
-each project, their archive (_archive/tasks-done-<handle>.md), and the notes and reports they filed
-(names ending -<handle>.md). The one exception is a task that person owns in someone else's file,
-which they may tick off, re-date, or note. Everything else is shared and edited in place. tasks.py
-enforces this when it writes; `sync` checks every staged change again before it commits. Nothing
-private belongs in the repository: each person's me/ stays outside it, with their profiles of
-teammates and their own settings for the workspace (me/workspaces/<ws>.md).
+Each person's new tasks go in their own files (tasks/<handle>.md, in the workspace and in each
+project), with IDs that carry their letter, so two people never collide. Anyone may change any task
+where it stands, and anything else in the workspace: git records who changed what, and sync names
+the tasks of yours a teammate changed. Task lists merge task by task and decisions.md entry by
+entry (a merge driver this tool sets up), so only two different edits to one task or one decision
+conflict. Nothing private belongs in the repository: each person's me/ stays outside it, with their
+profiles of teammates and their own settings for the workspace (me/workspaces/<ws>.md, whose
+`- repo:` line lets their other computers fetch it).
 
     python3 tools/team.py init WS --member "dana:Dana Reyes:D" --member "jo:Jo Lee:J" [--apply]
         Turn an existing workspace into a team workspace. Shows the plan; --apply does it: moves
         your task lists into tasks/<you>.md (IDs unchanged), makes you the lead of each project,
         moves your profiles of teammates to me/people/ (unlinking them), moves your role,
         reporting, calendar, DMs, and coaching level to me/workspaces/WS.md, writes the repo's
-        .gitignore, runs git init, leaves the folder out of your own Marty repository, and writes
-        team.md last. Refuses a workspace that already has git history, which would be shared with it.
+        .gitignore, runs git init, and writes team.md last. Refuses a workspace that already has git history, which would be shared with it.
     python3 tools/team.py join URL [WS]
         Clone a teammate's team workspace into workspaces/WS (default: the repository's name),
-        leave it out of your own Marty repository, check that its team.md lists you, and start
-        your me/workspaces/WS.md.
+        check that its team.md lists you, and start your me/workspaces/WS.md (with its repo line).
     python3 tools/team.py remote WS URL [--confirm-private]
         Point the team workspace at its shared repository, once it's checked private and reachable.
     python3 tools/team.py status [WS]
         Who you are, the people, and the repo's state.
     python3 tools/team.py sync [WS] [--no-push]
-        Commit your changes (refused if they touch a teammate's files), pull, push, and say what
-        teammates changed, flagging changes that steer every member's Marty (skills/, team.md,
-        CLAUDE.md, a project's config/ or operating-mode.md).
+        Commit your changes, pull, push, and say what teammates changed: the tasks of yours they
+        changed, and anything that steers every member's Marty (skills/, team.md, AGENTS.md,
+        CLAUDE.md, a project's config/ or operating-mode.md). Refuses only a shared tasks.md, an
+        ID used twice, and a profile of a teammate in the shared people/.
+    python3 tools/team.py share-project WS/PROJECT --as NEWWS --member "h:Full Name:L" ... [--apply]
+        Move one project into a team workspace of its own (its own repository), to share just that
+        project with someone outside the team. Shows the plan; --apply does it.
     python3 tools/team.py resolve WS PATH... [--theirs | --drop]
         Settle a file a sync couldn't merge line by line (deleted on one side, or not plain text):
         keep yours, take the other side's, or let it go.
@@ -51,6 +53,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -67,7 +70,8 @@ GITIGNORE = [
     ".tasks.lock", ".tasks-*.tmp", ".batch*.json", "**/sources/state.md", "**/sources/pulled/",
     "sources-state.md", "**/meetings/transcripts/", "**/ideas/", ".DS_Store",
 ]
-STEERING = ("skills/", "team.md", "CLAUDE.md", "AGENTS.md", ".claude/", "config/", "operating-mode.md")
+STEERING = ("skills/", "team.md", "CLAUDE.md", "AGENTS.md", "GEMINI.md", ".claude/", ".gemini/", ".agents/", "config/",
+            "operating-mode.md")
 PERSONAL_SECTIONS = ("your role", "reporting")             # workspace.md headings, matched whole
 PERSONAL_SOURCES = re.compile(r"\b(calendars?|dms?|direct messages)\b", re.I)  # sources.md headings
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"     # git's empty tree: the base of a first commit
@@ -349,6 +353,7 @@ def write_gitignore(gi: Path):
 def git_init(wsdir: Path):
     git(wsdir, "init", "-q")
     git(wsdir, "symbolic-ref", "HEAD", "refs/heads/main")
+    merge_setup(wsdir)
 
 
 def marty_repo() -> bool:
@@ -371,6 +376,9 @@ def keep_out_of_marty_repo(wsdir: Path) -> list:
     if relp.parent != Path("workspaces"):
         raise Refuse(f"{relp} isn't a workspace folder (workspaces/<name>)")
     name, gi = relp.name, REPO / "workspaces" / ".gitignore"
+    tracked = bool(git(REPO, "ls-files", "--", f"workspaces/{name}").stdout.strip())
+    if not tracked and git(REPO, "check-ignore", "-q", f"workspaces/{name}", check=False).returncode == 0:
+        return []  # the Marty folder's own repository already leaves every workspace out
     have = read(gi).splitlines() if gi.exists() else []
     did = []
     if f"/{name}/" not in have:
@@ -383,6 +391,24 @@ def keep_out_of_marty_repo(wsdir: Path) -> list:
         did.append("no longer tracked by this Marty's repository (the files stay; the next "
                    "`python3 tools/repo.py sync` records it)")
     return did
+
+
+def record_repo(ws: str, url: str):
+    """me/workspaces/<ws>.md keeps `- repo: <url>`: the list a second computer rebuilds everything
+    from (python3 tools/repo.py restore)."""
+    f = REPO / "me" / "workspaces" / f"{ws}.md"
+    line = f"- repo: {url}"
+    if f.exists():
+        text = read(f)
+        if re.search(r"^- repo:.*$", text, re.M):
+            text = re.sub(r"^- repo:.*$", lambda _: line, text, count=1, flags=re.M)
+        else:
+            parts = text.rstrip("\n").split("\n\n", 2)
+            text = "\n\n".join(parts[:2] + [line] + parts[2:])
+    else:
+        name = tasks.read_meta(REPO / "workspaces" / ws / "workspace.md")[1] or ws
+        text = f"# {name} — your own settings\n\nYours alone, for this workspace (core/project-structure.md).\n\n{line}"
+    write(f, text.rstrip("\n") + "\n")
 
 
 def listed_as_team(name: str) -> bool:
@@ -405,6 +431,69 @@ def cmd_init(a) -> int:
           f"  python3 tools/team.py remote {a.ws} <url>\n"
           f"  python3 tools/team.py sync {a.ws}\n"
           f"Each teammate then runs, in their own Marty: python3 tools/team.py join <url> {a.ws}")
+    return 0
+
+
+# ── one project, shared with someone outside the team ──────────────────────
+
+def cmd_share_project(a) -> int:
+    """Move a project into a team workspace of its own: GitHub grants access per repository, so this
+    is how a contractor or client sees that one project and nothing else."""
+    ws, _, proj = a.project.partition("/")
+    src = REPO / "workspaces" / ws / "projects" / proj
+    if not proj or not (src / "project.md").is_file():
+        raise Refuse(f"no project '{a.project}' (give it as workspace/project, e.g. acme/website)")
+    if not tasks.HANDLE_RE.fullmatch(a.as_ws):
+        raise Refuse(f"'{a.as_ws}' isn't a usable workspace name (lowercase letters, digits, hyphens)")
+    dest = REPO / "workspaces" / a.as_ws
+    if dest.exists():
+        raise Refuse(f"{rel(dest)} already exists: pick another name for the new workspace")
+    members = [parse_member(m) for m in a.member or []]
+    team = tasks.Team(dest / "team.md", team_text(a.as_ws, members)) if members else None
+    if not team or len(members) < 2 or not team.me:
+        raise Refuse("give every member of the new workspace with --member \"handle:Full Name:L\", you included "
+                     "(and the outsider)")
+    pname = tasks.read_meta(src / "project.md")[1] or proj
+    print(f"Share {a.project} as its own team workspace, {a.as_ws}:")
+    for line in (f"create workspaces/{a.as_ws}/ (\"{a.name or pname}\")",
+                 f"copy {rel(src)} into it, then make it a team workspace (team.py init): "
+                 + ", ".join(f"{h} ({l})" for h, _, l in members),
+                 f"then remove {rel(src)}, and note in workspaces/{ws}/workspace.md where it went"):
+        print(f"  - {line}")
+    if not a.apply:
+        print("Nothing changed yet: run the same command with --apply.")
+        return 0
+    import scaffold  # noqa: PLC0415
+    scaffold.REPO = REPO
+    with open(os.devnull, "w") as quiet:
+        old, sys.stdout = sys.stdout, quiet
+        try:
+            rc = scaffold.main(["workspace", a.as_ws, "--name", a.name or pname, "--kind", "client"])
+        finally:
+            sys.stdout = old
+    if rc != 0 or not (dest / "workspace.md").exists():
+        raise Refuse(f"couldn't create workspaces/{a.as_ws} (python3 tools/scaffold.py workspace {a.as_ws} says why)")
+    try:
+        shutil.copytree(str(src), str(dest / "projects" / proj))
+        tasks._TEAM_CACHE.clear()
+        _, me, steps = plan_init(argparse.Namespace(ws=a.as_ws, member=a.member, apply=True))
+        for _, fn in steps:
+            fn()
+    except Exception:
+        shutil.rmtree(dest, ignore_errors=True)  # the original is untouched until the copy is a team workspace
+        raise
+    shutil.rmtree(src)
+    wm = REPO / "workspaces" / ws / "workspace.md"
+    note = (f"- {proj}: moved to its own team workspace, `{a.as_ws}`, on {tasks.today().isoformat()}, to share it "
+            f"with {', '.join(n for h, n, _ in members if h != me)} (python3 tools/team.py join <its url> {a.as_ws})")
+    text = read(wm).rstrip("\n")
+    write(wm, text + ("\n" if "\n## Linked workspaces\n" in f"\n{text}\n" else "\n\n## Linked workspaces\n\n") + note + "\n")
+    print(f"Done: {rel(dest)} is a team workspace with {proj} in it. Next: create a completely empty private "
+          "repository that every member can reach, then:\n"
+          f"  python3 tools/team.py remote {a.as_ws} <url>\n  python3 tools/team.py sync {a.as_ws}\n"
+          f"Give each member the url to join with: python3 tools/team.py join <url> {a.as_ws}")
+    if (REPO / "workspaces" / ws / "team.md").exists():
+        print(f"  {ws} is a team workspace: its next sync takes the project out for everyone there too.")
     return 0
 
 
@@ -447,6 +536,7 @@ def cmd_join(a) -> int:
         shutil.rmtree(dest, ignore_errors=True)
         raise Refuse(f"{a.url} has no team.md, so it isn't a team workspace. Nothing was kept")
     keep_out_of_marty_repo(dest)
+    merge_setup(dest)
     tasks._TEAM_CACHE.clear()
     team = tasks.team_of(dest)
     print(f"Joined {ws}: {rel(dest)}")
@@ -463,6 +553,7 @@ def cmd_join(a) -> int:
                     "report to.}\n\n## Reporting\n\n- report_to: none\n\n## Calendar and DMs\n\n"
                     "- calendar: primary ({your email})\n")
         print(f"  started {rel(mine)}: your role, reporting, calendar and DMs for this workspace go there")
+    record_repo(ws, a.url)
     print("  Your profiles of teammates belong in me/people/, never in the shared people/.")
     return 0
 
@@ -534,7 +625,9 @@ def cmd_remote(a) -> int:
     has = "origin" in git(wsdir, "remote").stdout.split()
     git(wsdir, "remote", "set-url" if has else "add", "origin", a.url)
     repo.vet_origin(a.url, root=wsdir, confirmed=a.confirm_private, how=how)
-    print(f"{c.slug}: origin is {a.url}. Next: python3 tools/team.py sync {c.slug}")
+    record_repo(c.slug, a.url)
+    print(f"{c.slug}: origin is {a.url} (noted in me/workspaces/{c.slug}.md, so your other computers can "
+          f"fetch it). Next: python3 tools/team.py sync {c.slug}")
     return 0
 
 
@@ -585,14 +678,6 @@ def cmd_restore(a) -> int:
 
 # ── sync ────────────────────────────────────────────────────────────────────
 
-def outside_tasks(text: str) -> list:
-    lines = tasks.split_text(text)[0]
-    inside = set()
-    for s, e, *_ in tasks.scan_lines(lines):
-        inside.update(range(s, e))
-    return [l for i, l in enumerate(lines) if i not in inside]
-
-
 def show(wsdir: Path, spec: str) -> str | None:
     r = git(wsdir, "show", spec, check=False)
     return r.stdout if r.returncode == 0 else None
@@ -609,46 +694,24 @@ def task_owner(path: str) -> tuple:
     return None, None
 
 
-def note_author(path: str, handles: set) -> str | None:
-    p = Path(path)
-    if p.suffix != ".md" or not ("meetings" in p.parts or "reports" in p.parts) or "transcripts" in p.parts:
-        return None
-    stem = re.sub(r"-\d+$", "", p.stem)
-    hits = [h for h in handles if stem.endswith(f"-{h}")]
-    return max(hits, key=len) if hits else None
-
-
 def task_ids(text: str) -> Counter:
     return Counter(t["id"] for t in tasks.parse_text(text or "") if t["id"])
 
 
-def archived_move(old: str, new: str, st: str) -> bool:
-    """Archiving a closed project: projects/<p>/X -> projects/_archive/<p>/X, unchanged."""
-    m = re.fullmatch(r"projects/([^/_][^/]*)/(.+)", old)
-    return bool(st == "R100" and m and new == f"projects/_archive/{m.group(1)}/{m.group(2)}")
-
-
-def check_ownership(c, wsdir: Path, base: str) -> list:
-    """[(paths, why)] for each staged change (against `base`) that isn't this person's to make:
-    - creating, deleting, or renaming anyone else's task file or archive (archiving a closed
-      project, which moves its files unchanged, is fine);
-    - changing someone else's task file beyond the tasks you already owned there;
-    - a teammate's notes or reports (names ending -<handle>.md);
-    - a new ID that already exists in another file, or a profile of a teammate in the shared people/.
-    Anyone not listed is protected too. Only a former member's files are the team's to tidy, and
-    only once that was already in the last sync, so moving someone there doesn't unlock their files
-    in the same change."""
-    team, me = c.team, c.team.me
-    old_text = show(wsdir, f"{base}:team.md")
-    old_team = tasks.Team(wsdir / "team.md", old_text) if old_text else None
-    tidy = set(team.former) & (set(old_team.former) if old_team else set())
-    handles = (set(team.members) | set(team.former) | (set(old_team.members) if old_team else set())) - {me}
+def check_changes(c, wsdir: Path, base: str) -> list:
+    """[(paths, why)] for each staged change (against `base`) the team workspace can't take. Any member
+    may change anything else, a teammate's tasks and notes included: git records who changed what.
+    - a shared tasks.md (in a team workspace, tasks go in tasks/<handle>.md);
+    - a profile of a teammate in the shared people/ (keep it in your me/people/);
+    - a new ID that's already in use in another file."""
+    team = c.team
+    everyone = {**team.members, **team.former}
     names = {}
-    for h, (n, _) in {**team.members, **team.former}.items():
+    for h, (n, _) in everyone.items():
         for k in (h, tasks.person_key(n)):
             names[k] = h
         first = tasks.person_key(n).split("-")[0]
-        if sum(1 for _, (m, _) in {**team.members, **team.former}.items() if tasks.person_key(m).split("-")[0] == first) == 1:
+        if sum(1 for _, (m, _) in everyone.items() if tasks.person_key(m).split("-")[0] == first) == 1:
             names.setdefault(first, h)
     out = git(wsdir, "diff", "--cached", "-z", "--name-status", "-M", base).stdout.split("\0")
     bad, i, grew = [], 0, []
@@ -657,12 +720,7 @@ def check_ownership(c, wsdir: Path, base: str) -> list:
         if st[:1] in ("R", "C"):
             old, new = out[i + 1], out[i + 2]
             i += 3
-            (ho, ko), (hn, kn) = task_owner(old), task_owner(new)
-            who = next((h for h in (ho, hn) if h and h != me), None) or \
-                next((h for h in (note_author(old, handles), note_author(new, handles)) if h), None)
-            if who and not archived_move(old, new, st):
-                bad.append(((old, new), f"{old} -> {new}: moved {team.name(who)}'s {ko or kn or 'note'}"))
-            elif hn or ho:
+            if task_owner(old)[0] or task_owner(new)[0]:
                 grew.append((old, new))
             continue
         path = out[i + 1]
@@ -676,23 +734,8 @@ def check_ownership(c, wsdir: Path, base: str) -> list:
             bad.append(((path,), f"{path}: a shared tasks.md doesn't belong in a team workspace (tasks go in "
                                  "tasks/<handle>.md: python3 tools/tasks.py add)"))
             continue
-        who, kind = task_owner(path)
-        if who and who != me:
-            if st[:1] != "M" or (kind == "task archive" and who not in tidy):
-                verb = {"A": "created", "D": "deleted"}.get(st[:1], "changed")
-                bad.append(((path,), f"{path}: {verb} {team.name(who)}'s {kind}"))
-                continue
-            if who not in tidy:
-                bad += [((path,), b) for b in their_tasks(team, me, who, path, show(wsdir, f"{base}:{path}") or "",
-                                                         show(wsdir, f":{path}") or "")]
-            grew.append((path, path))
-            continue
-        if who == me:
+        if st[:1] in ("A", "M") and task_owner(path)[0]:
             grew.append((path if st[:1] != "A" else None, path))
-            continue
-        author = note_author(path, handles)
-        if author and author not in tidy:
-            bad.append(((path,), f"{path}: {team.name(author)}'s {'report' if 'reports' in p.parts else 'note'}"))
     if grew:  # a new ID must not already be in use anywhere (a copied file would make every one ambiguous)
         index = [f for f in git(wsdir, "ls-files", "-z").stdout.split("\0") if f and task_owner(f)[0]
                  or f.endswith("/tasks.md") or f == "tasks.md"]
@@ -706,26 +749,222 @@ def check_ownership(c, wsdir: Path, base: str) -> list:
                 others = [f for f in where.get(tid, []) if f != new]
                 if others:
                     bad.append(((new,), f"{new}: {tid} is already used in {others[0]}"))
+                elif task_ids(show(wsdir, f":{new}"))[tid] > 1:
+                    bad.append(((new,), f"{new}: {tid} is on two lines"))
     return bad
 
 
-def their_tasks(team, me: str, who: str, path: str, old_text: str, new_text: str) -> list:
-    """Changes to someone else's task file: only the tasks you already owned there may change."""
-    bad = []
-    if outside_tasks(old_text) != outside_tasks(new_text):
-        bad.append(f"{path}: changed lines in {team.name(who)}'s file that aren't tasks of yours")
-    for tid, n in (task_ids(new_text) - task_ids(old_text)).items():
-        bad.append(f"{path}: a second line with the ID {tid} in {team.name(who)}'s file")
-    o = {(t["id"] or t["line"]): t for t in tasks.parse_text(old_text)}
-    n = {(t["id"] or t["line"]): t for t in tasks.parse_text(new_text)}
-    for k in sorted(set(o) | set(n), key=str):
-        if k in o and k in n and (o[k]["line"], o[k]["notes"]) == (n[k]["line"], n[k]["notes"]):
+def what_changed(o: dict | None, n: dict | None) -> str:
+    if not n:
+        return "removed"
+    if not o:
+        return "new"
+    bits = []
+    if o["checked"] != n["checked"]:
+        bits.append(("dropped" if n["fields"].get("status") == "dropped" else "done") if n["checked"] else "reopened")
+    for k in ("owner", "due", "status", "pri", "for"):
+        if k == "status" and o["checked"] != n["checked"]:
             continue
-        if k not in o or k not in n:
-            bad.append(f"{path}: {'added' if k not in o else 'removed'} a task in {team.name(who)}'s file")
-        elif team.canon(o[k]["fields"].get("owner") or who) != me:
-            bad.append(f"{path}: changed {k}, which is {team.name(who)}'s")
-    return list(dict.fromkeys(bad))
+        if o["fields"].get(k) != n["fields"].get(k):
+            bits.append(f"{k} {n['fields'].get(k) or 'cleared'}")
+    if o["title"] != n["title"]:
+        bits.append("title")
+    if o["notes"] != n["notes"]:
+        bits.append("note")
+    return ", ".join(bits) or "edited"
+
+
+def your_tasks_changed(wsdir: Path, before: str, now: str) -> list:
+    """'ID (what changed)' for each task of yours (you own it, or it's in your file with no other owner,
+    before or after) that the incoming commits changed, when someone other than you made them."""
+    try:
+        team = tasks.Team(wsdir / "team.md", read(wsdir / "team.md"))
+    except Exception:  # noqa: BLE001  (a team.md that doesn't read: sync reports that elsewhere)
+        return []
+    me = team.me
+    mail = git(wsdir, "config", "user.email", check=False).stdout.strip().lower()
+    if not me:
+        return []
+    out = []
+    for f in git(wsdir, "diff", "--name-only", before, now).stdout.splitlines():
+        person, kind = task_owner(f)
+        if kind != "task file":
+            continue
+        authors = {a.strip().lower() for a in git(wsdir, "log", "--no-merges", "--format=%ae",
+                                                  f"{before}..{now}", "--", f).stdout.splitlines() if a.strip()}
+        if not authors - ({mail} if mail else set()):
+            continue  # only you (from another computer of yours)
+        old = {t["id"]: t for t in tasks.parse_text(show(wsdir, f"{before}:{f}") or "") if t["id"]}
+        new = {t["id"]: t for t in tasks.parse_text(show(wsdir, f"{now}:{f}") or "") if t["id"]}
+        for tid in sorted(set(old) | set(new)):
+            o, n = old.get(tid), new.get(tid)
+            if o and n and (o["line"], o["notes"]) == (n["line"], n["notes"]):
+                continue
+            owners = {team.canon(t["fields"].get("owner") or person) for t in (o, n) if t}
+            if me in owners:
+                out.append(f"{tid} ({what_changed(o, n)})")
+    return out
+
+
+# ── merging task lists and decisions entry by entry ─────────────────────────
+
+ATTRIBUTES = ["# Merge task lists task by task, and decisions entry by entry (tools/team.py merge-driver)",
+              "tasks/*.md merge=marty", "projects/*/tasks/*.md merge=marty",
+              "decisions.md merge=marty", "projects/*/decisions.md merge=marty"]
+TASK_LINE = re.compile(r"^- \[[ xX]\] (?:([A-Z][A-Z0-9]*-[A-Z]?\d+)\b)?")
+
+
+def merge_config(wsdir: Path):
+    """Point git at Marty's merge driver for this workspace. It's in .git/config, so per machine, and set
+    on every sync (the Marty folder may have moved)."""
+    cmd = " ".join(shlex.quote(x) for x in (sys.executable, str(Path(__file__).resolve()), "merge-driver"))
+    git(wsdir, "config", "merge.marty.name", "Marty: task by task, decision by decision")
+    git(wsdir, "config", "merge.marty.driver", f"{cmd} %O %A %B %P")
+
+
+def merge_setup(wsdir: Path) -> bool:
+    """merge_config, and make sure .gitattributes names the files the driver merges. True if
+    .gitattributes changed."""
+    merge_config(wsdir)
+    ga = wsdir / ".gitattributes"
+    have = read(ga).splitlines() if ga.exists() else []
+    missing = [l for l in ATTRIBUTES if l not in have]
+    if missing:
+        write(ga, "\n".join(have + ([""] if have else []) + missing) + "\n")
+    return bool(missing)
+
+
+def blocks(lines: list, decisions: bool) -> list:
+    """[(key, lines)]: a task with its indented notes keyed by its ID (or its line, with no ID yet), a
+    decision keyed by its ### heading down to the next heading, a blank line keyed None, any other line
+    keyed by itself."""
+    out, i = [], 0
+    while i < len(lines):
+        l = lines[i]
+        if not l.strip():
+            out.append((None, [l]))
+            i += 1
+            continue
+        if decisions and l.startswith("### "):
+            j = i + 1
+            while j < len(lines) and not lines[j].startswith(("### ", "## ", "# ")):
+                j += 1
+            while j > i + 1 and not lines[j - 1].strip():  # trailing blanks separate, they don't belong
+                j -= 1
+            out.append((("d", l.strip()), lines[i:j]))
+            i = j
+            continue
+        m = None if decisions else TASK_LINE.match(l)
+        if m:
+            j = i + 1
+            while j < len(lines) and lines[j].strip() and lines[j][:1] in (" ", "\t"):
+                j += 1
+            out.append((("t", m.group(1) or l.strip()), lines[i:j]))
+            i = j
+            continue
+        out.append((("l", l), [l]))
+        i += 1
+    return out
+
+
+def merge_hunk(ours: list, base: list, theirs: list, decisions: bool):
+    """Settle one conflicting stretch entry by entry, or None if two different edits hit one entry."""
+    ob, bb, tb = (blocks(x, decisions) for x in (ours, base, theirs))
+    keyed = [[k for k, _ in b if k is not None] for b in (ob, bb, tb)]
+    if any(len(k) != len(set(k)) for k in keyed):
+        return None
+    od, bd, td = ({k: v for k, v in b if k is not None} for b in (ob, bb, tb))
+    out = []
+    for k, v in ob:
+        if k is None:
+            out.append((k, v))
+            continue
+        if k in td:
+            t = td[k]
+            if t == v or t == bd.get(k):
+                pass
+            elif v == bd.get(k):
+                v = t
+            else:
+                return None
+        elif k in bd:  # theirs took it out
+            if v != bd[k]:
+                return None
+            continue
+        out.append((k, v))
+    for i, (k, v) in enumerate(tb):
+        if k is None or k in od:
+            continue
+        if k in bd:  # ours took it out
+            if v != bd[k]:
+                return None
+            continue
+        prev = next((pk for pk, _ in reversed(tb[:i]) if pk is not None and any(pk == ok for ok, _ in out)), None)
+        at = next((j + 1 for j, (ok, _) in enumerate(out) if ok == prev), None) if prev is not None else None
+        if at is None:
+            at = len(out)
+            while at and out[at - 1][0] is None:  # new entries go before trailing blank lines
+                at -= 1
+        new = [(k, v)]
+        if decisions and at and out[at - 1][0] is not None:  # a decision keeps its blank line above
+            new.insert(0, (None, [""]))
+        out[at:at] = new
+    return [l for _, v in out for l in v]
+
+
+def merge_text(ours: str, base: str, theirs: str, decisions: bool, labels=("yours", "base", "theirs")):
+    """(merged text, clean?). git merges line by line first; only its conflicts are settled entry by
+    entry, and only when no entry ends up twice. Otherwise the usual conflict markers stay."""
+    with tempfile.TemporaryDirectory(prefix="marty-merge-") as d:
+        paths = []
+        for name, text in zip(("ours", "base", "theirs"), (ours, base, theirs)):
+            f = Path(d) / name
+            f.write_bytes(text.encode("utf-8", "surrogateescape"))
+            paths.append(str(f))
+
+        def merge_file(*opts):
+            r = subprocess.run(["git", "merge-file", "-p", *opts, "-L", labels[0], "-L", labels[1], "-L", labels[2],
+                                paths[0], paths[1], paths[2]], capture_output=True)
+            return r.returncode, r.stdout.decode("utf-8", "surrogateescape")
+        rc, plain = merge_file()
+        if rc == 0:
+            return plain, True
+        rc3, diff3 = merge_file("--diff3")
+    if rc3 < 0:
+        return plain, False
+    out, part, cur = [], None, {}
+    for l in diff3.split("\n"):
+        if l.startswith("<<<<<<< ") and part is None:
+            part, cur = "o", {"o": [], "b": [], "t": []}
+        elif l.startswith("||||||| ") and part == "o":
+            part = "b"
+        elif l == "=======" and part == "b":
+            part = "t"
+        elif l.startswith(">>>>>>> ") and part == "t":
+            got = merge_hunk(cur["o"], cur["b"], cur["t"], decisions)
+            if got is None:
+                return plain, False
+            out += got
+            part = None
+        elif part:
+            cur[part].append(l)
+        else:
+            out.append(l)
+    if part is not None:
+        return plain, False
+    text = "\n".join(out)
+    keys = [k for k, _ in blocks(text.split("\n"), decisions) if k is not None and k[0] != "l"]
+    if len(keys) != len(set(keys)):
+        return plain, False
+    return text, True
+
+
+def cmd_merge_driver(a) -> int:
+    """git's merge driver (see merge_setup): writes the result over %A; 1 leaves conflict markers."""
+    ours, base, theirs = (Path(x).read_bytes().decode("utf-8", "surrogateescape") for x in (a.ours, a.base, a.theirs))
+    text, clean = merge_text(ours, base, theirs, Path(a.path).name == "decisions.md")
+    Path(a.ours).write_bytes(text.encode("utf-8", "surrogateescape"))
+    return 0 if clean else 1
 
 
 def upstream(wsdir: Path) -> str | None:
@@ -750,8 +989,12 @@ def report_incoming(wsdir: Path, before: str | None, after: str | None = None):
         print(f"    {f}")
     if len(files) > 15:
         print(f"    ... and {len(files) - 15} more")
-    steer = [f for f in files if f.startswith(STEERING) or Path(f).name in ("CLAUDE.md", "AGENTS.md", "operating-mode.md")
-             or "/config/" in f or "/.claude/" in f]
+    yours = your_tasks_changed(wsdir, before, now)
+    if yours:
+        print("  YOUR TASKS A TEAMMATE CHANGED: " + "; ".join(yours[:12])
+              + (f"; and {len(yours) - 12} more" if len(yours) > 12 else ""))
+    steer = [f for f in files if f.startswith(STEERING) or Path(f).name in ("CLAUDE.md", "AGENTS.md", "GEMINI.md", "operating-mode.md")
+             or "/config/" in f or "/.claude/" in f or "/.gemini/" in f or "/.agents/" in f]
     if steer:
         print("  CHANGED, AND IT STEERS EVERY MEMBER'S MARTY: " + ", ".join(steer)
               + ". Read it before relying on it.")
@@ -861,12 +1104,12 @@ def foreign_content(root: Path, ref: str) -> list:
 
 
 def refuse_lines(wsdir: Path, ws: str, bad: list):
-    print("  not synced: these changes aren't yours to make (a teammate's files, or a clash):")
+    print("  not synced: the team workspace can't take these changes:")
     for _, why in bad:
         print(f"    {why}")
     paths = sorted({p for ps, _ in bad for p in ps})
-    print(f"  Undo them with: python3 tools/team.py restore {ws} " + " ".join(paths)
-          + "\n  (then redo any of your own ticks there with tasks.py), or ask the teammate.")
+    print(f"  Fix them, or undo them with: python3 tools/team.py restore {ws} " + " ".join(paths)
+          + "\n  (then redo the parts you meant with tasks.py).")
 
 
 def pull(wsdir: Path, branch: str | None) -> tuple:
@@ -903,6 +1146,9 @@ def sync_one(c, push: bool) -> int:
         raise Refuse(f"{rel(wsdir)} isn't a git repository (python3 tools/team.py init {c.slug} sets one up)")
     has_remote = bool(git(wsdir, "remote").stdout.strip())
     branch = git(wsdir, "symbolic-ref", "-q", "--short", "HEAD", check=False).stdout.strip() or None
+    merge_config(wsdir)
+    if me and not team.problems and not (wsdir / ".git" / "MERGE_HEAD").exists():
+        merge_setup(wsdir)  # the .gitattributes line, if it's missing, goes out with your changes
     dirty = bool(git(wsdir, "status", "--porcelain=v1", "--untracked-files=all").stdout.strip())
     if not me or team.problems:  # not able to write here yet: only bring in the team's work
         why = ("team.md doesn't list you" if not me else "team.md has problems: " + "; ".join(team.problems))
@@ -918,7 +1164,7 @@ def sync_one(c, push: bool) -> int:
                                                              "team.py sync again"))
             return 1
         git(wsdir, "add", "-A")
-        bad = check_ownership(c, wsdir, "MERGE_HEAD")
+        bad = check_changes(c, wsdir, "MERGE_HEAD")
         if bad:
             refuse_lines(wsdir, c.slug, bad)
             return 2
@@ -927,7 +1173,7 @@ def sync_one(c, push: bool) -> int:
         report_incoming(wsdir, head(wsdir, "HEAD^1"))
     elif dirty:
         git(wsdir, "add", "-A")
-        bad = check_ownership(c, wsdir, "HEAD" if head(wsdir) else EMPTY_TREE)
+        bad = check_changes(c, wsdir, "HEAD" if head(wsdir) else EMPTY_TREE)
         if bad:
             git(wsdir, "reset", "-q")
             refuse_lines(wsdir, c.slug, bad)
@@ -1004,6 +1250,20 @@ def main(argv=None) -> int:
     g.add_argument("--theirs", action="store_true", help="take the other side's version")
     g.add_argument("--drop", action="store_true", help="let the file go")
     p.set_defaults(fn=cmd_resolve)
+    p = sub.add_parser("share-project", help="move one project into a team workspace of its own, to share "
+                       "just that project with someone outside the team")
+    p.add_argument("project", help="workspace/project")
+    p.add_argument("--as", dest="as_ws", required=True, help="the new workspace's folder name")
+    p.add_argument("--member", action="append", help='"handle:Full Name:L", once per person, you included')
+    p.add_argument("--name", help="the new workspace's name (default: the project's)")
+    p.add_argument("--apply", action="store_true")
+    p.set_defaults(fn=cmd_share_project)
+    p = sub.add_parser("merge-driver", help=argparse.SUPPRESS)
+    p.add_argument("base")
+    p.add_argument("ours")
+    p.add_argument("theirs")
+    p.add_argument("path")
+    p.set_defaults(fn=cmd_merge_driver)
     p = sub.add_parser("restore", help="undo uncommitted changes to files (back to the last sync)")
     p.add_argument("ws")
     p.add_argument("paths", nargs="+")
@@ -1216,34 +1476,24 @@ def self_test() -> int:
                 rc2, _ = run("restore", "crew", *rel_paths)
                 check(f"restore undoes {name}", (rc2, sh(ws, "status", "--porcelain").stdout.strip()), (0, ""))
 
-            refused("a change to a teammate's own task",
-                    lambda: write(jo_md, jo_text.replace("Jo's own", "Jo's own, renamed by Kim")),
-                    ["projects/pilot/tasks/jo.md"])
-            refused("taking a teammate's task by making yourself its owner",
-                    lambda: write(jo_md, jo_text.replace("PIL-J4 Jo's own", "PIL-J4 Jo's own owner:kim")),
-                    ["projects/pilot/tasks/jo.md"])
             refused("a second line with a teammate's ID",
                     lambda: write(jo_md, jo_text.replace("## Open\n\n", "## Open\n\n- [x] PIL-J4 Forged status:dropped\n")),
                     ["projects/pilot/tasks/jo.md"])
-            refused("renaming a teammate's file away",
-                    lambda: sh(ws, "mv", "projects/pilot/tasks/jo.md", "projects/pilot/tasks/old.md"),
-                    ["projects/pilot/tasks/jo.md", "projects/pilot/tasks/old.md"])
             refused("a profile of a teammate in the shared people/",
                     lambda: write(ws / "people" / "jo-lee.md", "# Jo Lee\n\nPrivate.\n"), ["people/jo-lee.md"])
             refused("a teammate's handle as a profile in the shared people/",
                     lambda: write(ws / "people" / "jo.md", "# Jo\n"), ["people/jo.md"])
-            refused("moving a teammate's file into some _archive/ folder",
-                    lambda: ((pil / "_archive").mkdir(exist_ok=True),
-                             sh(ws, "mv", "projects/pilot/tasks/jo.md", "projects/pilot/_archive/jo.md")),
-                    ["projects/pilot/tasks/jo.md", "projects/pilot/_archive/jo.md"])
             refused("a copy of a teammate's file under another name",
                     lambda: write(pil / "tasks" / "zzz.md", jo_text), ["projects/pilot/tasks/zzz.md"])
             refused("a new file of your own that reuses a teammate's IDs",
                     lambda: write(ws / "tasks" / "kim.md", read(ws / "tasks" / "kim.md") + "- [ ] PIL-J4 Copied\n"),
                     ["tasks/kim.md"])
-            refused("writing a teammate's meeting note, numbered",
-                    lambda: write(pil / "meetings" / "group-kickoff-2026-12-14-2-jo.md", "# by Kim\n"),
-                    ["projects/pilot/meetings/group-kickoff-2026-12-14-2-jo.md"])
+            write(jo_md, jo_text.replace("PIL-J4 Jo's own", "PIL-J4 Jo's own, with context from Kim"))
+            write(pil / "meetings" / "group-kickoff-2026-12-14-2-jo.md", "# Added to by Kim\n")
+            rc, out = run("sync", "crew")
+            check("sync takes an edit to a teammate's own task, and to their note (anyone may edit anything)",
+                  (rc, "pushed" in out), (0, True))
+            jo_text = read(jo_md)
             rc, out = tasks_run("done", "PIL-J5")
             rc, out = run("sync", "crew")
             check("sync allows ticking your own task in a teammate's file", (rc, "pushed" in out), (0, True))
@@ -1267,8 +1517,6 @@ def self_test() -> int:
             write(ws / "decisions.md", "\n".join(l for l in text.splitlines()
                                                  if not l.startswith(("<<<<<<<", "=======", ">>>>>>>"))) + "\n")
             write(jo_md, read(jo_md).replace("Jo's own", "Jo's own, edited mid-merge"))
-            rc, out = run("sync", "crew")
-            check("finishing a merge is checked too", (rc, "which is Jo Lee's" in out), (2, True))
             rc, out = run("restore", "crew", "projects/pilot/tasks/jo.md")
             check("restore mid-merge takes the teammate's version, so the next sync can finish",
                   (rc, "teammate's version" in out, "edited mid-merge" in read(jo_md)), (0, True, False))
@@ -1278,6 +1526,32 @@ def self_test() -> int:
             sh(jo, "pull", "-q", "--no-rebase", "--no-edit")
             text = read(jo / "decisions.md")
             check("both decisions reach the teammate", ("Jo's version" in text, "Kim's version" in text), (True, True))
+            _, o1 = tasks_run("add", "--to", "crew/", "First thing")
+            _, o2 = tasks_run("add", "--to", "crew/", "Second thing")
+            first, second = (re.search(r"CRW-K\d+", o).group(0) for o in (o1, o2))
+            run("sync", "crew")
+            sh(jo, "pull", "-q", "--no-rebase", "--no-edit")
+            jo_kim = jo / "tasks" / "kim.md"
+            write(jo_kim, read(jo_kim).replace(f"{first} First thing", f"{first} First thing due:2026-12-30"))
+            with open(jo / "decisions.md", "a", encoding="utf-8") as fh:
+                fh.write("\n### Hiring (2026-12-14)\nJo: one engineer.\n")
+            sh(jo, "add", "-A")
+            sh(jo, "commit", "-q", "-m", "jo edits Kim's task")
+            sh(jo, "push", "-q")
+            tasks_run("set", second, "due=2026-12-31")
+            with open(ws / "decisions.md", "a", encoding="utf-8") as fh:
+                fh.write("\n### Office (2026-12-14)\nKim: stay remote.\n")
+            rc, out = run("sync", "crew")
+            kim_text, dec = read(ws / "tasks" / "kim.md"), read(ws / "decisions.md")
+            check("edits to neighbouring tasks and two new decisions merge without a conflict",
+                  (rc, "pushed" in out, f"{first} First thing due:2026-12-30" in kim_text,
+                   "due:2026-12-31" in kim_text, "### Hiring" in dec, "### Office" in dec, "<<<<<<<" in kim_text + dec),
+                  (0, True, True, True, True, True, False))
+            check("sync names your tasks a teammate changed", f"YOUR TASKS A TEAMMATE CHANGED: {first} (due 2026-12-30)" in out,
+                  True)
+            check("the merge driver is set up for this workspace",
+                  ("merge-driver" in sh(ws, "config", "merge.marty.driver").stdout,
+                   "tasks/*.md merge=marty" in read(ws / ".gitattributes")), (True, True))
             write(ws / "team.md", read(ws / "team.md").replace("- jo: Jo Lee (J)", "- jo: Jo Lee (j)"))
             rc, out = tasks_run("done", "PIL-J5")
             rc2, out2 = tasks_run("add", "--to", "crew/", "Blocked")
@@ -1311,6 +1585,8 @@ def self_test() -> int:
             check("join clones, says who you are, and starts your own settings file",
                   (rc, (tmp / "workspaces" / "crew2" / "team.md").exists(), "you: kim (Kim Park)" in out,
                    (tmp / "me" / "workspaces" / "crew2.md").exists()), (0, True, True, True))
+            check("join notes the repository in me/workspaces/, for your other computers",
+                  f"- repo: {remote}" in read(tmp / "me" / "workspaces" / "crew2.md"), True)
             (tmp / "me" / "settings.md").write_text("- name: Pat Doe\n", encoding="utf-8")
             rc, out = run("sync", "crew")
             check("someone not yet in team.md can still pull", (rc, "pulling only" in out), (0, True))
@@ -1320,9 +1596,27 @@ def self_test() -> int:
             (fresh / "workspace.md").write_text("# Workspace: Fresh\n\n- key: FRE\n", encoding="utf-8")
             run("init", "fresh", *members, "--apply")
             local_git(fresh, "kim")
-            write(fresh / "tasks" / "jo.md", "# Fresh\n\n## Open\n\n- [ ] FRE-J1 Made up for Jo\n")
+            write(fresh / "tasks.md", "# Fresh\n\n## Open\n\n- [ ] FRE-9 Old style\n")
             rc, out = run("sync", "fresh")
-            check("the very first commit is checked too", (rc, "created Jo Lee's task file" in out), (2, True))
+            check("the very first commit is checked too", (rc, "a shared tasks.md" in out), (2, True))
+            shutil.copytree(str(real / "tools" / "templates"), str(tmp / "tools" / "templates"))
+            solo = tmp / "workspaces" / "solo"
+            (solo / "projects" / "web").mkdir(parents=True)
+            write(solo / "workspace.md", "# Workspace: Solo\n\n- key: SOL\n\n## What This Is\n\nMine.\n")
+            write(solo / "projects" / "web" / "project.md", "# Project: Web\n\n- status: active\n- key: WEB\n")
+            write(solo / "projects" / "web" / "tasks.md", "# Web — Tasks\n\n## Open\n\n- [ ] WEB-1 Build it\n\n## Done\n")
+            share = ("share-project", "solo/web", "--as", "web-client", "--member", "kim:Kim Park:K",
+                     "--member", "cy:Cy Vendor:C")
+            wc = tmp / "workspaces" / "web-client"
+            rc, out = run(*share)
+            check("share-project shows the plan and changes nothing", (rc, "--apply" in out, wc.exists()), (0, True, False))
+            rc, out = run(*share, "--apply")
+            check("share-project moves the project into a team workspace of its own, and says where it went",
+                  (rc, (wc / "team.md").exists(), "WEB-1 Build it" in read(wc / "projects" / "web" / "tasks" / "kim.md"),
+                   (solo / "projects" / "web").exists(), "`web-client`" in read(solo / "workspace.md"),
+                   (wc / ".git").exists()), (0, True, True, False, True, True))
+            rc, out = run(*share, "--apply")
+            check("share-project refuses a project that isn't there any more", rc, 2)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
         REPO = tasks.REPO = real

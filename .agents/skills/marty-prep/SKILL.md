@@ -1,4 +1,5 @@
 ---
+name: marty-prep
 description: Prep for a meeting or 1:1 — what you owe them, what they owe you, open decisions, and an agenda
 ---
 
