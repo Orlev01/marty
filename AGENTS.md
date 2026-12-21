@@ -35,7 +35,7 @@ Everything else (`core/`, `skills/`, `.agents/skills/`, `tools/` including the b
 
 Use your agent's file tools to read, search, and edit files. Three things to know:
 
-- Search tools that respect `.gitignore` skip `me/` and `workspaces/`. To find something of [client]'s, pass `me/` or `workspaces/` (or a folder inside) as the search path, and leave out `ideas/` folders unless [client] asked about ideas. A team workspace's own `.gitignore` also hides raw transcripts, `ideas/`, and source state: pass that folder itself as the path.
+- Search tools that respect `.gitignore` skip `me/` and `workspaces/`. To find something of [client]'s, pass `me/` or `workspaces/` (or a folder inside) as the search path, and leave out `ideas/` folders unless [client] asked about ideas. A team workspace's own `.gitignore` also hides `ideas/` and source state (and raw transcripts, unless the team shares them): pass that folder itself as the path.
 - A file-list tool may list files but not folders, so `workspaces/*` can come back empty even when workspaces exist. To see what [client] has, run `python3 tools/tasks.py projects`, and never conclude from an empty listing that a folder is missing.
 - Everything under `tools/templates/` is a blank form, never [client]'s data; [client]'s own copies are in `me/templates/`.
 
@@ -63,6 +63,7 @@ Full registry with one-line triggers, skills and `/marty-*` commands: `SKILLS.md
 
 - `me/ideas/` and any project's `ideas/`: private idea space. Only when explicitly asked or via `/marty-refine-idea`.
 - `SPEC.md`: the design and the reasons behind it.
+- `MAINTAINING.md` and `dev/`: for whoever maintains the template, not for running Marty.
 
 ## Reference
 

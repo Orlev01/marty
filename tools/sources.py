@@ -904,9 +904,9 @@ def connector_target(a) -> tuple:
 
 
 def cmd_connector_add(a) -> int:
-    name = a.name.strip().lower()
+    name = connector_slug(a.name)
     if not CONNECTOR_NAME_RE.fullmatch(name):
-        raise UserError(f"'{a.name}': a short name of lowercase letters, digits and hyphens (linear, google-calendar)")
+        raise UserError(f"'{a.name}': give it a name of letters and digits (Linear, Google Calendar)")
     if not a.url and not a.how:
         raise UserError("give its MCP address (--url) or how to connect it (--how)")
     path, fresh = connector_target(a)
@@ -936,10 +936,15 @@ def cmd_connector_add(a) -> int:
     return 0
 
 
+def connector_slug(raw: str) -> str:
+    """'Microsoft 365' -> microsoft-365: the name a connector is listed and matched by."""
+    return re.sub(r"[^a-z0-9]+", "-", str(raw or "").strip().lower()).strip("-")
+
+
 def cmd_connector_remove(a) -> int:
     path, _ = connector_target(a)
     lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
-    keep = [l for l in lines if (parse_connector(l) or {}).get("name") != a.name.strip().lower()]
+    keep = [l for l in lines if (parse_connector(l) or {}).get("name") != connector_slug(a.name)]
     if len(keep) == len(lines):
         raise UserError(f"no connector '{a.name}' in {tasks.relpath(path)}")
     write_registry(path, keep)
@@ -1330,6 +1335,10 @@ def self_test() -> int:
             rc, out = run("connectors", "--agent", "gemini")
             check("connectors: Gemini's steps, and - and _ count as the same name",
                   ("ok      google-calendar" in out, "gemini mcp add --transport http linear" in out), (True, True))
+            rc, out = run("connector-add", "Microsoft 365", "--mine", "--how", "turn it on in your agent")
+            check("connector-add turns a display name into its slug",
+                  (rc, "connector: microsoft-365" in (tasks.REPO / "me" / "connectors.md").read_text(encoding="utf-8")),
+                  (0, True))
             rc, out = run("connector-remove", "slack", "--workspace", "acme")
             rc2, out2 = run("connector-add", "x", "--url", "https://x")
             check("connector-remove, and connector-add needs a place", (rc, "connector: slack" in

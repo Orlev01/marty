@@ -30,6 +30,7 @@ marty/
   GEMINI.md          ← the same, in Gemini CLI
   SKILLS.md          ← every skill and command, with triggers
   SPEC.md            ← the design and the reasons behind it; not needed to use Marty
+  MAINTAINING.md     ← for whoever maintains this template; dev/ holds its rehearsal and privacy check
   core/              ← Marty's rulebook: tasks, projects, memory, coaching posture
   skills/            ← coaching and domain skills, loaded on demand
   .agents/skills/    ← the /marty-* commands, one folder each (Codex reads them here)
@@ -112,7 +113,7 @@ The Marty folder is the app, and it never saves your data. Your data saves in it
 3. For each workspace you want backed up too, make another empty private repository and run `python3 tools/repo.py setup --workspace <workspace> <its URL>`, then the same with `--apply`. A team workspace already has its own (see [Working as a Team](#working-as-a-team)). A workspace without one stays on this computer only.
 4. From then on Marty saves and pushes everything at the start of each session and at `/marty-update`, in one sync (`python3 tools/repo.py sync`). `repo_sync: off` in `me/settings.md` leaves that to you. `python3 tools/repo.py status` shows where each folder saves.
 
-**A second computer.** Clone this template there as above, then in the new folder run `python3 tools/repo.py restore <URL of your me/ repository>`. It fetches `me/`, then every workspace that has a repository, team workspaces included. Then run `python3 tools/repo.py sync`. Run `/marty-update` before switching computers, so the other one gets everything. A few things stay on each computer: your agent's own settings for it (in Claude Code, `.claude/settings.local.json`: the memory-pass hook, folder access), folder sources (their paths are this computer's), and any workspace without a repository.
+**A second computer.** Clone this template there as above, then in the new folder run `python3 tools/repo.py restore <URL of your me/ repository>`. It fetches `me/`, then every workspace that has a repository, team workspaces included. Then run `python3 tools/repo.py sync`. Run `/marty-update` before switching computers, so the other one gets everything. A few things stay on each computer: your agent's own settings for it (in Claude Code, `.claude/settings.local.json`: the memory-pass hook, folder access), folder sources (their paths are this computer's), any workspace without a repository, and a team workspace's raw transcripts, unless the team shares them.
 
 **Permissions.** Your agent may ask before Marty runs a script or edits a file. Marty's scripts all run as `python3 tools/<name>.py`; approve them for good and capture stays instant. In Claude Code they're already approved: `.claude/settings.json` allows `tasks.py`, `scaffold.py`, `sources.py`, `repo.py`, `team.py`, `save_transcript.py`, `migrate.py`, and `agents.py`, so only file edits and other commands ask. The task and scaffolding scripts write only inside `me/` and `workspaces/`, and `repo.py` and `team.py` push only to your own and your team's repositories, never to this template.
 
@@ -201,15 +202,16 @@ You need git, and one private repository (on GitHub, say) that everyone can reac
 
 - **One shared repository.** The shared workspace becomes its own private git repository, cloned into each person's Marty at `workspaces/<ws>/`. Updating Marty never touches it.
 - **Anyone can change anything.** Tick off a teammate's task, re-date it, reassign it, fix a decision: it changes where it is, and git records who changed what. When a teammate changes one of your tasks, Marty tells you at the next sync.
-- **Everyone is known by their name.** `team.md` lists each person as `- First Last`, and Marty knows them by the slug of that name (`jo-lee`): their task files, `owner:` fields, and meeting notes use it.
+- **Everyone is known by their name.** `team.md` lists each person as `- First Last`, and Marty knows them by the slug of that name (`jo-lee`): their task files, `owner:` fields, and meeting notes use it. When a workspace becomes a team one, Marty turns the names already in its tasks (`owner:Jo`, `for:Dana Reyes`, `for:me`) into these handles, and lists any it can't match, like a client's, before changing anything.
 - **New tasks go in your own file,** `tasks/<you>.md`, in the workspace and in each project. Task IDs are plain (`DAT-12`). If two people take the same number before syncing, the one who syncs second gets theirs renumbered, and Marty says so.
 - **Connectors are listed once, signed in to by each person.** The workspace's `sources.md` lists the tools its work lives in (Linear, Slack, a drive). Each person connects them in their own agent with their own account, and `/marty-sources connectors` (`python3 tools/sources.py connectors`) shows what their agent is missing and the exact step to add it. Tools only you use, like your calendar, go in your own `me/connectors.md`.
 - **Edits merge.** Marty merges task lists task by task and decisions entry by entry, so two people working at once rarely clash. Only two different edits to the same task, the same decision, or the same lines of a note do: then Marty shows both versions and asks which to keep.
 - **Your brief is your work, plus one line per teammate:** how many tasks they have open, what's overdue, what they're doing, and the date of their latest task update. Ask "what's Jo working on?" for the full list.
-- **Private stays private.** Your `me/` never enters the shared repository, and neither do your notes on teammates, your own settings for the workspace (your role, your calendar), or raw meeting transcripts. The background memory pass never writes there.
+- **Private stays private.** Your `me/` never enters the shared repository, and neither do your notes on teammates or your own settings for the workspace (your role, your calendar). The background memory pass never writes there.
+- **Raw meeting transcripts stay on each computer, unless the team shares them.** By default teammates get the meeting note, not the raw words. A team that wants each person to file their own meetings, with the raw words there for everyone, can share them: `/marty-team setup` asks, and `python3 tools/team.py settings <workspace> --transcripts shared` (or `local`) changes it later.
 - **Sharing one project with someone outside the team** (a contractor, a client). Access is per repository, so anyone you invite sees the whole workspace. Instead, Marty can move that one project into a team workspace of its own, with its own repository and just the people who should see it (`python3 tools/team.py share-project`, which shows its plan before changing anything).
 
-`/marty-team setup <workspace>` turns a workspace into a team workspace: it lists what to check before sharing, and shows its plan before changing anything. A teammate runs `/marty-team join <url> <workspace>`. After that, Marty syncs at the start of each session (along with your own data), after filing a meeting, and at `/marty-update`. Details: `core/project-structure.md` (Team workspaces).
+`/marty-team setup <workspace>` turns a workspace into a team workspace: it lists what to check before sharing, and shows its plan before changing anything. A teammate runs `/marty-team join <url> <workspace>`, with the workspace's name (`team.md` records it; Marty never guesses it from the repository's name). If they already track that work in a workspace of the same name, `/marty-team join` sets theirs aside first and moves their open tasks across. After that, Marty syncs at the start of each session (along with your own data), after filing a meeting, and at `/marty-update`. Details: `core/project-structure.md` (Team workspaces).
 
 ---
 
@@ -303,6 +305,15 @@ A team that keeps its own fork of the template can point updates at it: set the 
 
 Then do steps 3 and 4, and run `/marty-thread-review` on each project to turn the old `**Open:**` markers into tasks.
 
+**Joining a team whose work you already track?** If your Marty has a workspace with the same name as the team's (you tracked the work before the team shared it), `join` refuses that folder. Once your Marty is on this version (the steps above, or `repo.py update`), `/marty-team join` walks you through this, or do it yourself:
+
+1. `python3 tools/team.py set-aside <workspace>` shows the plan, and the same with `--apply` does it: your folder becomes `<workspace>-old`, and its keys and every ID in it get a letter O on the end (`ACM-12` becomes `ACMO-12`), so nothing clashes with the team's.
+2. `/marty-team join <url> <workspace>` (or `python3 tools/team.py join <url> <workspace>`).
+3. Move each open task across: `python3 tools/tasks.py move ACMO-12 --to <workspace>/<project>` (or `--to <workspace>/` for the workspace's own list). It gets a new ID in the team workspace and leaves a tombstone behind.
+4. Merge your client and partner profiles from `workspaces/<workspace>-old/people/` into the team's `people/`. Profiles of teammates go to `me/people/`, never the shared `people/`.
+5. Move anything else worth keeping (decisions, notes) by hand.
+6. Archive the old workspace: move `workspaces/<workspace>-old/` to `workspaces/_archive/<workspace>-old/`. Then `python3 tools/team.py sync <workspace>`.
+
 **Added or changed a blank form before 14 December 2026?** The forms now live in `tools/templates/` (until 12 December, `core/templates/`), named for what they create: `profile/` (was `me/`), `workspace/` (was `workspaces/{workspace}/`), and `workspace/project/` (was `workspaces/{workspace}/projects/{project}/`), with `person.md`, `week.md` and `workstream.md` as the single-file forms. Put your version under `me/templates/` at the new path, where Marty looks first and updates never reach, moving each file rather than its folder (`tools/templates/README.md` lists every old and new path). `scaffold.py` lists any copy it still finds under the old names.
 
 ---
@@ -325,8 +336,8 @@ Then do steps 3 and 4, and run `/marty-thread-review` on each project to turn th
 Your data is stored as plain files in `me/` and `workspaces/`: on your computer, and in the private repositories you set up for them. Like any agent session, what Marty reads is sent to your agent's model provider (Anthropic, OpenAI, or Google) to produce responses, and the optional memory pass in Claude Code sends each exchange to a small model. Check your organisation's policy before keeping work data here, and before pushing it to a repository outside your organisation.
 
 - Your agent keeps its own session logs (Claude Code's are under `~/.claude/projects/`), apart from Marty's folders.
-- Raw meeting transcripts are saved beside their notes in `meetings/transcripts/`. Treat them as sensitive: they go to the workspace's own private repository, if it has one, but a team workspace keeps them on your machine.
-- A team workspace is shared: everyone in it can read every file it holds, so nothing private goes there. Its `.gitignore` keeps raw transcripts on your machine.
+- Raw meeting transcripts are saved beside their notes in `meetings/transcripts/`. Treat them as sensitive: they go to the workspace's own private repository, if it has one.
+- A team workspace is shared: everyone in it can read every file it holds, so nothing private goes there. Its `.gitignore` keeps raw transcripts on your computer, unless the team chose to share them (`- transcripts: shared` in its `team.md`): then everyone in the team can read them.
 - Marty drafts messages and reports; it sends or posts nothing unless you explicitly tell it to.
 - `repo.py` never pushes to this template (it disables the app's push to it), and checks that a GitHub repository is private before it pushes there.
 - The memory pass's log, locks, and temporary files stay on each machine, out of git.

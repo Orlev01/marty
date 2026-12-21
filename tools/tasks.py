@@ -198,19 +198,26 @@ class Team:
     under `## Members`, and under `## Former members` for people who've left. Each person is known by
     the slug of their name (dana-reyes), which names their task files and fills owner: fields. (An
     older team.md wrote `- dana: Dana Reyes (D)`: a handle and an ID letter. The handle still counts;
-    the letter no longer does anything.) A line that doesn't read is a problem, and nobody writes
+    the letter no longer does anything.) `## Settings` holds the team's own: `- workspace: acme` (the
+    folder name a teammate joins as) and `- transcripts: local | shared`. A line that doesn't read is a problem, and nobody writes
     until it's fixed: a member silently missing would make their tasks look like nobody's."""
 
     def __init__(self, path: Path, text: str):
-        self.path, self.members, self.former, self.problems = path, {}, {}, []
+        self.path, self.members, self.former, self.problems, self.settings = path, {}, {}, [], {}
         section = None
         for n, line in enumerate(text.lstrip("\ufeff").splitlines(), 1):
             st = line.strip()
             if st.startswith("## "):
                 head = st[3:].strip().lower()
-                section = "former" if head.startswith("former") else "members" if head.startswith("member") else "other"
+                section = ("former" if head.startswith("former") else "members" if head.startswith("member")
+                           else "settings" if head.startswith("setting") else "other")
                 continue
             if section == "other":
+                continue
+            if section == "settings":  # `- workspace: acme`, `- transcripts: shared`
+                m = re.match(r"[-*]\s+([a-z][a-z-]*):\s*(\S[^#]*?)\s*(?:#.*)?$", st)
+                if m:
+                    self.settings[m.group(1)] = m.group(2).strip()
                 continue
             if not re.match(r"[-*]\s+\S", st):
                 continue
@@ -1642,7 +1649,8 @@ def cmd_brief(args) -> int:
                 over = sum(1 for t in ot if t.due and t.due < now)
                 if over:
                     extra.append(f"{over} overdue")
-                fors = sorted({t.fields["for"] for t in ot if t.mine and t.fields.get("for")})
+                fors = sorted({t.fields["for"] for t in ot if t.mine and t.fields.get("for")
+                               and not p.is_me(t.fields["for"])})
                 if fors:
                     extra.append("owed to " + ", ".join(fors))
                 bits.append(p.slug + (f" ({'; '.join(extra)})" if extra else ""))
@@ -1654,7 +1662,7 @@ def cmd_brief(args) -> int:
             to = t.fields.get("for")
             if t.mine and not to and ws.team and not t.tf.writable and t.tf.person:
                 to = ws.team.name(t.tf.person)  # a task of yours in their file: they're waiting on it
-            if t.mine and to:
+            if t.mine and to and not t.tf.container.is_me(to):  # for: your own handle is no one else's
                 forms.setdefault(canon(to), Counter())[to] += 1
         for k, raw in forms.items():
             one_way = len({person_key(x) for x in raw}) == 1
@@ -3048,7 +3056,7 @@ def self_test() -> int:
               (rc1, "owner:jo" in read(pil / "tasks" / "zed.md"), rc2, "moved PIL-Z2" in read(pil / "tasks" / "zed.md"),
                rc3), (0, True, 0, True, 0))
         for bad_line, why in (("- jo: Jo Lee (j)", "doesn't read"), ("- me: Mel Ede (M)", "can't be a name"),
-                              ("- al: Al Diaz (A)\n- bo: Al Wong (B)", "first name")):
+                              ("- al: Al Diaz (A)\n- bo: Al Moss (B)", "first name")):
             (crew / "team.md").write_text(f"## Members\n\n- kim: Kim Park (K)\n{bad_line}\n", encoding="utf-8")
             rc, out = run("lint")
             check(f"team: lint reports a team.md line that {why}", why in out, True)
@@ -3089,6 +3097,10 @@ def self_test() -> int:
         check("team: each person is the slug of their name, and IDs are plain",
               (rc, (duo / "tasks" / "kim-park.md").exists(), "DUO-1 First one owner:jo-lee" in out,
                sorted(team_of(duo).members)), (0, True, True, ["jo-lee", "kim-park", "mary-jane-o-neil"]))
+        run("add", "--to", "duo/", "A note to self", "--for", "kim-park")
+        rc, out = run("brief", "--workspace", "duo")
+        check("team brief: for: your own handle is you, not someone you owe", "kim-park" in out.split("You owe:")[-1]
+              if "You owe:" in out else False, False)
         visa = REPO / "workspaces" / "visa"
         visa.mkdir()
         (visa / "workspace.md").write_text("# Workspace: Visa\n\n- key: VIS\n", encoding="utf-8")

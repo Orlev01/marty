@@ -20,15 +20,28 @@ conflict. Nothing private belongs in the repository: each person's me/ stays out
 profiles of teammates and their own settings for the workspace (me/workspaces/<ws>.md, whose
 `- repo:` line lets their other computers fetch it).
 
-    python3 tools/team.py init WS --member "Dana Reyes" --member "Jo Lee" [--apply]
+    python3 tools/team.py init WS --member "Dana Reyes" --member "Jo Lee" [--transcripts shared] [--apply]
         Turn an existing workspace into a team workspace. Shows the plan; --apply does it: moves
         your task lists into tasks/<you>.md (IDs unchanged), makes you the lead of each project,
         moves your profiles of teammates to me/people/ (unlinking them), moves your role,
-        reporting, calendar, DMs, and coaching level to me/workspaces/WS.md, writes the repo's
-        .gitignore, runs git init, and writes team.md last. Refuses a workspace that already has git history, which would be shared with it.
+        reporting, calendar, DMs, and coaching level to me/workspaces/WS.md, turns owner: and for:
+        names (first names, full names, profile slugs, me) into members' handles in every task, open
+        or closed, listing any it can't match, writes the repo's .gitignore (--transcripts shared
+        leaves raw transcripts in), runs git init, and writes team.md last, with the workspace's
+        name and the transcripts setting under ## Settings. Refuses a workspace that already has git history, which would be shared with it.
     python3 tools/team.py join URL [WS]
-        Clone a teammate's team workspace into workspaces/WS (default: the repository's name),
-        check that its team.md lists you, and start your me/workspaces/WS.md (with its repo line).
+        Clone a teammate's team workspace into workspaces/WS. Without WS, the name its team.md records
+        (- workspace: acme); with none recorded, it refuses and asks for one rather than guess. Checks
+        that team.md lists you, and starts your me/workspaces/WS.md (with its repo line). Your own
+        folder of that name stops it: set it aside first.
+    python3 tools/team.py set-aside WS [--apply]
+        Your own workspace has the team's name (you tracked this work before joining): rename it to
+        WS-old and give its keys, and every ID in it, a letter O on the end (ACM-12 reads ACMO-12),
+        so nothing clashes with the team's once you join. Shows the plan; --apply does it.
+    python3 tools/team.py settings WS [--transcripts shared|local]
+        Record the workspace's name in team.md (## Settings), and set whether raw meeting
+        transcripts are shared (committed for everyone) or local (each stays on its own computer,
+        the default). A .gitignore whose transcripts line was taken out by hand counts as shared.
     python3 tools/team.py remote WS URL [--confirm-private]
         Point the team workspace at its shared repository, once it's checked private and reachable.
     python3 tools/team.py status [WS]
@@ -155,12 +168,61 @@ def link_re(slug: str):
     return re.compile(r"\[([^\]\n]+)\]\((?:\.\./)*(?:people/)?" + re.escape(slug) + r"\.md\)")
 
 
-def team_text(ws_name: str, members: list) -> str:
+def team_text(ws_name: str, members: list, slug: str = "", transcripts: str = "local") -> str:
+    settings = (f"## Settings\n\n- workspace: {slug}\n- transcripts: {transcripts}\n\n" if slug else "")
     return (f"# Team — {ws_name}\n\n"
             "Who shares this workspace, one line each: `- Full Name`. Marty knows each person by the slug of "
             "their name (dana-reyes): it names their task files (tasks/dana-reyes.md) and fills owner: fields. "
-            "Someone who leaves moves to Former members. See core/project-structure.md (Team workspaces).\n\n"
+            "Someone who leaves moves to Former members. Settings: `workspace` is the folder name teammates "
+            "join as; `transcripts` is `local` (raw meeting transcripts stay on each computer) or `shared` "
+            "(committed here for everyone); change it with python3 tools/team.py settings. See "
+            "core/project-structure.md (Team workspaces).\n\n" + settings +
             "## Members\n\n" + "".join(f"- {name}\n" for _, name, _ in members) + "\n## Former members\n\n")
+
+
+def name_resolver(wsdir: Path, team, me: str):
+    """A function from an owner: or for: value to a member's handle, or None: `me`, a handle, a full
+    name, a first name only one member has, or the slug of a profile in the workspace's people/."""
+    profiles = {}
+    for f in sorted((wsdir / "people").glob("*.md")):
+        name = tasks.read_meta(f)[1]
+        h = team.canon(name) if name and f.stem != "index" else None
+        if h:
+            profiles[f.stem] = h
+
+    def resolve(v):
+        k = tasks.person_key(v)
+        if k == "me":
+            return me
+        return team.canon(v) or profiles.get(k)
+    return resolve
+
+
+def convert_names(text: str, resolve, person: str) -> tuple:
+    """(new text, tasks changed, Counter of values that name no member) for one task list: every task,
+    open or closed, gets member handles in owner: and for:, and no owner where it's the file's person."""
+    lines, nl, bom = tasks.split_text(text)
+    changed, unknown = 0, Counter()
+    for start, _e, _i, _c, _tid, _title, fields, _sec in tasks.scan_lines(lines):
+        line = lines[start]
+        new = line
+        for key in ("owner", "for"):
+            v = fields.get(key)
+            if not v:
+                continue
+            h = resolve(v)
+            if not h:
+                unknown[f"{key}:{v}"] += 1
+                continue
+            token = f"{key}:{v}"
+            repl = "" if key == "owner" and h == person else f"{key}:{h}"
+            at = new.rfind(token)
+            if at >= 0 and repl != token:
+                new = (new[:at] + repl if repl else new[:at].rstrip(" ")) + new[at + len(token):]
+        if new != line:
+            lines[start] = new
+            changed += 1
+    return ("\ufeff" if bom else "") + nl.join(lines) + nl, changed, unknown
 
 
 def plan_init(a) -> tuple:
@@ -180,7 +242,8 @@ def plan_init(a) -> tuple:
         if any(h == o[0] for o in members[:i]):
             raise Refuse(f"{name} is listed twice")
     ws_name = tasks.read_meta(wsdir / "workspace.md")[1] or a.ws
-    text = team_text(ws_name, members)
+    transcripts = getattr(a, "transcripts", None) or "local"
+    text = team_text(ws_name, members, a.ws, transcripts)
     team = tasks.Team(wsdir / "team.md", text)
     me = team.me
     if not me:
@@ -189,6 +252,19 @@ def plan_init(a) -> tuple:
     steps = []
     lists = [wsdir] + [p for p in sorted((wsdir / "projects").glob("*")) if p.is_dir()
                        and not p.name.startswith(("_", ".")) and (p / "project.md").is_file()]
+    resolve, unknown = name_resolver(wsdir, team, me), Counter()
+    sources = [d / "tasks.md" for d in lists] + [d / "_archive" / "tasks-done.md" for d in lists] + \
+        sorted((wsdir / "projects" / "_archive").glob("*/tasks.md"))
+    for f in [x for x in sources if x.is_file()]:
+        new, n, unk = convert_names(read(f), resolve, me)
+        unknown += unk
+        if n:
+            steps.append((f"{rel(f)}: owner: and for: name team members by handle in {n} task(s) (you as owner "
+                          "in your own list is left blank)", lambda f=f, t=new: write(f, t)))
+    if unknown:
+        steps.append(("note: these owner: and for: values name no one on the team, so they stay as they are "
+                      "(a client, say; fix any that are a teammate written another way): "
+                      + ", ".join(f"{k} ({n})" for k, n in sorted(unknown.items())), lambda: None))
     for d in lists:
         src, dest = d / "tasks.md", d / "tasks" / f"{me}.md"
         if src.exists():
@@ -225,8 +301,11 @@ def plan_init(a) -> tuple:
             steps.append(("note: these sources.md sections stay shared, so move any DMs of yours in them to "
                           f"{rel(mine)} by hand: " + ", ".join(staying), lambda: None))
     gi = wsdir / ".gitignore"
-    steps.append((f"{'add to' if gi.exists() else 'write'} {rel(gi)}: raw transcripts, ideas/, and lock and "
-                  "source-state files stay on each machine", lambda: write_gitignore(gi)))
+    steps.append((f"{'add to' if gi.exists() else 'write'} {rel(gi)}: "
+                  + ("ideas/, and lock and source-state files stay on each machine; raw transcripts are shared"
+                     if transcripts == "shared" else "raw transcripts, ideas/, and lock and source-state files "
+                     "stay on each machine (--transcripts shared would share transcripts)"),
+                  lambda: write_gitignore(gi, transcripts)))
     if not (wsdir / ".git").exists():
         steps.append((f"git init {rel(wsdir)} (its own repository, branch main; none of this Marty's "
                       "history goes with it)", lambda: git_init(wsdir)))
@@ -340,11 +419,109 @@ def move_settings(wsdir: Path, ws: str, ws_name: str, dest: Path):
     write(dest, "".join(out).rstrip("\n") + "\n")
 
 
-def write_gitignore(gi: Path):
+TRANSCRIPTS_LINE = "**/meetings/transcripts/"
+SHARED_NOTE = "# Raw meeting transcripts are shared with the team here (team.md: - transcripts: shared)"
+
+
+def write_gitignore(gi: Path, transcripts: str = "local"):
+    """The repository's .gitignore. With transcripts shared, raw transcripts are committed like any
+    other file, so their line is never added (and a note says why)."""
     have = read(gi).splitlines() if gi.exists() else []
-    missing = [l for l in GITIGNORE if l not in have]
+    want = [l for l in GITIGNORE if not (transcripts == "shared" and l == TRANSCRIPTS_LINE)]
+    if transcripts == "shared" and SHARED_NOTE not in have:
+        want.append(SHARED_NOTE)
+    missing = [l for l in want if l not in have]
     if missing:
         write(gi, "\n".join(have + ([""] if have else []) + missing) + "\n")
+
+
+def transcripts_mode(wsdir: Path) -> str:
+    """'shared' or 'local': team.md's `- transcripts:` setting. Without one, a .gitignore that no longer
+    keeps transcripts out (someone took the line out on purpose; every init wrote it) means shared."""
+    t = tasks.team_of(wsdir)
+    v = (t.settings.get("transcripts", "") if t else "").lower()
+    if v in ("shared", "local"):
+        return v
+    gi = wsdir / ".gitignore"
+    return "shared" if gi.exists() and TRANSCRIPTS_LINE not in read(gi).splitlines() else "local"
+
+
+def set_team_settings(wsdir: Path, values: dict) -> list:
+    """Write `- key: value` lines into team.md's ## Settings (added above ## Members if missing).
+    Returns what changed."""
+    path = wsdir / "team.md"
+    lines = read(path).splitlines()
+    head = next((i for i, l in enumerate(lines) if l.strip().lower().startswith("## setting")), None)
+    if head is None:
+        at = next((i for i, l in enumerate(lines) if l.strip().lower().startswith("## member")), len(lines))
+        lines[at:at] = ["## Settings", "", ""]
+        head = at
+    changed = []
+    for k, v in values.items():
+        end = head + 1
+        while end < len(lines) and not lines[end].startswith("## "):
+            end += 1
+        hit = next((i for i in range(head + 1, end) if re.match(rf"[-*]\s+{re.escape(k)}:", lines[i].strip())), None)
+        line = f"- {k}: {v}"
+        if hit is not None:
+            if lines[hit].strip() != line:
+                lines[hit] = line
+                changed.append(line)
+        else:
+            at = end
+            while at > head + 2 and not lines[at - 1].strip():
+                at -= 1
+            lines.insert(at, line)
+            changed.append(line)
+    text = "\n".join(lines).rstrip("\n") + "\n"
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    write(path, text)
+    tasks._TEAM_CACHE.clear()
+    return changed
+
+
+def cmd_settings(a) -> int:
+    """Record the workspace's name, and set whether raw transcripts are shared."""
+    c = team_workspaces(a.ws)[0]
+    wsdir = c.dir
+    want = {}
+    t = tasks.team_of(wsdir)
+    if not t.settings.get("workspace"):
+        want["workspace"] = c.slug
+    now = transcripts_mode(wsdir)
+    if a.transcripts:
+        want["transcripts"] = a.transcripts
+    elif not t.settings.get("transcripts"):
+        want["transcripts"] = now  # write down what's true now, so nothing guesses later
+    changed = set_team_settings(wsdir, want) if want else []
+    mode = want.get("transcripts", now)
+    gi = wsdir / ".gitignore"
+    have = read(gi).splitlines() if gi.exists() else []
+    if mode == "shared":
+        keep = [l for l in have if l != TRANSCRIPTS_LINE]
+        if SHARED_NOTE not in keep:
+            keep.append(SHARED_NOTE)
+        if keep != have:
+            write(gi, "\n".join(keep).strip("\n") + "\n")
+    else:
+        keep = [l for l in have if l != SHARED_NOTE]
+        if keep != have:
+            write(gi, "\n".join(keep).strip("\n") + "\n")
+        write_gitignore(gi, "local")
+    print(f"{c.slug}: workspace name {t.settings.get('workspace') or c.slug}; raw transcripts {mode}"
+          + (" (shared with the team)" if mode == "shared" else " (each stays on its own computer)"))
+    for line in changed:
+        print(f"  team.md: {line}")
+    if a.transcripts == "local" and now == "shared":
+        print("  Transcripts already in the repository stay there; new ones stay on each computer.")
+    if a.transcripts == "shared" and now == "local":
+        waiting = [f for f in wsdir.glob("**/meetings/transcripts/*") if f.is_file()]
+        print(f"  Raw transcripts already on this computer ({len(waiting)}) go to the team at your next sync, and "
+              "each teammate's at theirs: anyone who'd rather keep one should move it out of meetings/transcripts/ "
+              "first.")
+    if changed or read(gi).splitlines() != have:
+        print(f"  Teammates get this at their next sync: python3 tools/team.py sync {c.slug}")
+    return 0
 
 
 def git_init(wsdir: Path):
@@ -431,6 +608,56 @@ def cmd_init(a) -> int:
     return 0
 
 
+# ── your own older copy of a team's workspace ──────────────────────────────
+
+def cmd_set_aside(a) -> int:
+    """Rename your own workspace that has the team workspace's name to <ws>-old, giving its keys (and
+    every ID in it) a letter O on the end, so its tasks never clash with the team's once you join."""
+    src = REPO / "workspaces" / a.ws
+    if not (src / "workspace.md").is_file():
+        raise Refuse(f"no workspace '{a.ws}' (workspaces/{a.ws}/workspace.md)")
+    if (src / "team.md").exists():
+        raise Refuse(f"{a.ws} is a team workspace: there's nothing of yours to set aside")
+    new, n = f"{a.ws}-old", 2
+    while (REPO / "workspaces" / new).exists():
+        new, n = f"{a.ws}-old-{n}", n + 1
+    dest = REPO / "workspaces" / new
+    boxes = [c for c in tasks.containers(include_archived=True)
+             if c.dir.resolve() == src.resolve() or src.resolve() in c.dir.resolve().parents]
+    taken = {c.key for c in tasks.containers(include_archived=True)}
+    rekey = {}
+    for c in sorted(boxes, key=lambda c: c.key):
+        cand, i = (c.key + "O")[:10] if len(c.key) < 10 else c.key[:9] + "O", 2
+        while cand in taken or cand in rekey.values():
+            cand, i = (c.key[:10 - len(str(i)) - 1] + "O" + str(i)), i + 1
+        rekey[c.key] = cand
+    print(f"Set aside workspaces/{a.ws}: it becomes workspaces/{new}, so the team's {a.ws} can join beside it.")
+    for k, v in rekey.items():
+        print(f"  - key {k} becomes {v}, and its IDs with it ({k}-12 reads {v}-12)")
+    mine = REPO / "me" / "workspaces" / f"{a.ws}.md"
+    if mine.exists():
+        print(f"  - me/workspaces/{a.ws}.md becomes me/workspaces/{new}.md")
+    if not a.apply:
+        print("Nothing changed yet: run the same command with --apply.")
+        return 0
+    shutil.move(str(src), str(dest))
+    if mine.exists():
+        shutil.move(str(mine), str(mine.with_name(f"{new}.md")))
+    for f in sorted(dest.rglob("*.md")):
+        text = read(f)
+        out = text
+        for k in sorted(rekey, key=len, reverse=True):
+            out = re.sub(rf"(?m)^(\s*[-*]\s+key:\s*){re.escape(k)}\b", lambda m, v=rekey[k]: m.group(1) + v, out)
+            out = re.sub(rf"\b{re.escape(k)}-(?=[A-Z]?\d)", rekey[k] + "-", out)
+        if out != text:
+            write(f, out)
+    tasks._TEAM_CACHE.clear()
+    print(f"Done: workspaces/{new}. Next: python3 tools/team.py join <url> {a.ws}; then move your open tasks across "
+          f"(python3 tools/tasks.py move ID --to {a.ws}/<project>), merge client profiles into the team's people/, "
+          f"keep profiles of teammates in me/people/, and archive workspaces/{new} (/marty-team, join).")
+    return 0
+
+
 # ── one project, shared with someone outside the team ──────────────────────
 
 def cmd_share_project(a) -> int:
@@ -473,7 +700,9 @@ def cmd_share_project(a) -> int:
     try:
         shutil.copytree(str(src), str(dest / "projects" / proj))
         tasks._TEAM_CACHE.clear()
-        _, me, steps = plan_init(argparse.Namespace(ws=a.as_ws, member=a.member, apply=True))
+        src_ws = REPO / "workspaces" / ws
+        _, me, steps = plan_init(argparse.Namespace(ws=a.as_ws, member=a.member, apply=True, transcripts=(
+            transcripts_mode(src_ws) if (src_ws / "team.md").exists() else "local")))
         for _, fn in steps:
             fn()
     except Exception:
@@ -497,12 +726,36 @@ def cmd_share_project(a) -> int:
 # ── join ────────────────────────────────────────────────────────────────────
 
 def cmd_join(a) -> int:
-    ws = a.ws or re.sub(r"\.git$", "", a.url.rstrip("/").rsplit("/", 1)[-1].rsplit(":", 1)[-1])
+    root = REPO / "workspaces"
+    root.mkdir(parents=True, exist_ok=True)
+    tmp = None
+    ws = a.ws
+    if not ws:  # the name the team recorded in team.md (- workspace: acme); never a guess from the URL
+        tmp = Path(tempfile.mkdtemp(prefix=".joining-", dir=str(root)))
+        try:
+            git(root, "clone", "-q", a.url, tmp.name, timeout=600)
+            if not (tmp / "team.md").exists() and git(tmp, "rev-parse", "-q", "--verify", "origin/main",
+                                                    check=False).returncode == 0:
+                git(tmp, "checkout", "-q", "main")
+            if not (tmp / "team.md").exists():
+                raise Refuse(f"{a.url} has no team.md, so it isn't a team workspace. Nothing was kept")
+            ws = tasks.Team(tmp / "team.md", read(tmp / "team.md")).settings.get("workspace", "")
+            if not ws:
+                raise Refuse("this team workspace doesn't record its name, so Marty won't guess one from the "
+                             f"repository's. Give the name your team uses: python3 tools/team.py join {a.url} <name> "
+                             "(ask whoever set it up; they can record it with python3 tools/team.py settings <name>)")
+        except Exception:
+            shutil.rmtree(tmp, ignore_errors=True)
+            raise
     if not tasks.HANDLE_RE.fullmatch(ws):
+        if tmp:
+            shutil.rmtree(tmp, ignore_errors=True)
         raise Refuse(f"'{ws}' isn't a usable workspace name: give one, e.g. team.py join {a.url} acme")
-    dest = REPO / "workspaces" / ws
+    dest = root / ws
     if dest.exists() or dest.is_symlink():
         if (dest / ".git").exists():
+            if tmp:
+                shutil.rmtree(tmp, ignore_errors=True)
             raise Refuse(f"{rel(dest)} is a repository already (joined before? python3 tools/team.py status {ws})")
         kept = [f for f in dest.rglob("*") if f.is_file() and f.name not in (".tasks.lock", ".DS_Store")
                 and not f.name.endswith(".tmp")] if dest.is_dir() and not dest.is_symlink() else [dest]
@@ -519,13 +772,20 @@ def cmd_join(a) -> int:
             print(f"Your old copy of {ws} (from before it became a team workspace) is in {rel(aside)}: redo any "
                   "changes from it in the team workspace, then delete it.")
         else:
-            raise Refuse(f"{rel(dest)} already exists: pick another name (team.py join {a.url} <name>)")
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        git(dest.parent, "clone", "-q", a.url, ws, timeout=600)
-    except Refuse:
-        shutil.rmtree(dest, ignore_errors=True)  # a clone cut short leaves nothing behind
-        raise
+            if tmp:
+                shutil.rmtree(tmp, ignore_errors=True)
+            raise Refuse(f"{rel(dest)} already exists: your own workspace of that name. Set it aside first (it "
+                         f"becomes {ws}-old, with its own task keys), then join again: python3 tools/team.py "
+                         f"set-aside {ws} (it shows the plan; then the same with --apply). The /marty-team skill (join) then "
+                         "moves your open tasks across")
+    if tmp:
+        shutil.move(str(tmp), str(dest))
+    else:
+        try:
+            git(root, "clone", "-q", a.url, ws, timeout=600)
+        except Refuse:
+            shutil.rmtree(dest, ignore_errors=True)  # a clone cut short leaves nothing behind
+            raise
     if not (dest / "team.md").exists() and git(dest, "rev-parse", "-q", "--verify", "origin/main",
                                                  check=False).returncode == 0:
         git(dest, "checkout", "-q", "main")  # a remote whose default branch isn't the team's
@@ -564,6 +824,9 @@ def cmd_status(a) -> int:
         print(f"{c.slug}: team workspace ({rel(wsdir)})")
         print(f"  you: {me + ' (' + team.name(me) + ')' if me else 'not in team.md'}")
         print("  members: " + " · ".join(f"{n} ({h})" for h, (n, _) in team.members.items()))
+        mode = transcripts_mode(wsdir)
+        print(f"  workspace name: {team.settings.get('workspace') or 'not recorded (python3 tools/team.py settings ' + c.slug + ')'}"
+              f" · raw transcripts: {mode}" + ("" if team.settings.get("transcripts") else " (not recorded)"))
         if team.former:
             print("  former: " + " · ".join(f"{h} {n}" for h, (n, _) in team.former.items()))
         for p in team.problems:
@@ -1265,12 +1528,14 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd")
     p = sub.add_parser("init", help="turn a workspace into a team workspace (shows the plan; --apply does it)")
     p.add_argument("ws")
+    p.add_argument("--transcripts", choices=("local", "shared"), default="local",
+                   help="local (default): raw meeting transcripts stay on each computer; shared: commit them for everyone")
     p.add_argument("--member", action="append", help='"Full Name", once per person, you included')
     p.add_argument("--apply", action="store_true")
     p.set_defaults(fn=cmd_init)
     p = sub.add_parser("join", help="clone a teammate's team workspace into workspaces/")
     p.add_argument("url")
-    p.add_argument("ws", nargs="?")
+    p.add_argument("ws", nargs="?", help="the workspace's name (default: the name its team.md records)")
     p.set_defaults(fn=cmd_join)
     p = sub.add_parser("status", help="who you are, the people, and the repo's state")
     p.add_argument("ws", nargs="?")
@@ -1291,6 +1556,14 @@ def main(argv=None) -> int:
     g.add_argument("--theirs", action="store_true", help="take the other side's version")
     g.add_argument("--drop", action="store_true", help="let the file go")
     p.set_defaults(fn=cmd_resolve)
+    p = sub.add_parser("settings", help="record the workspace's name, and share or stop sharing raw transcripts")
+    p.add_argument("ws")
+    p.add_argument("--transcripts", choices=("local", "shared"))
+    p.set_defaults(fn=cmd_settings)
+    p = sub.add_parser("set-aside", help="rename your own workspace that has a team workspace's name to <ws>-old")
+    p.add_argument("ws")
+    p.add_argument("--apply", action="store_true")
+    p.set_defaults(fn=cmd_set_aside)
     p = sub.add_parser("share-project", help="move one project into a team workspace of its own, to share "
                        "just that project with someone outside the team")
     p.add_argument("project", help="workspace/project")
@@ -1387,8 +1660,13 @@ def self_test() -> int:
                                         "## Stakeholders\n\n- [Jo Lee](../../people/jo-lee.md): co-founder\n"
                                         "- [Sam Client](../../people/sam-client.md): the client\n", encoding="utf-8")
         (pil / "operating-mode.md").write_text("# Operating mode\n\n- coaching: light\n- cadence: weekly\n", encoding="utf-8")
-        (pil / "tasks.md").write_text("# Pilot — Tasks\n\n## Open\n\n- [ ] PIL-1 Mine\n"
-                                      "- [ ] PIL-2 Jo's owner:Jo\n\n## Done\n", encoding="utf-8")
+        (pil / "tasks.md").write_text("# Pilot — Tasks\n\n## Open\n\n- [ ] PIL-1 Mine owner:Kim for:me\n"
+                                      "- [ ] PIL-2 Jo's owner:Jo\n- [ ] PIL-0 For the client for:Sam-Client\n\n## Done\n",
+                                      encoding="utf-8")
+        (pil / "_archive").mkdir()
+        (pil / "_archive" / "tasks-done.md").write_text("- [x] PIL-00 Old one owner:jo-lee-profile done:2026-11-01\n",
+                                                        encoding="utf-8")
+        (ws / "people" / "jo-lee-profile.md").write_text("# Jo Lee\n", encoding="utf-8")
         (ws / "people" / "jo-lee.md").write_text("# Jo Lee\n\nPrivate read on Jo.\n", encoding="utf-8")
         (ws / "people" / "sam-client.md").write_text("# Sam Client\n", encoding="utf-8")
         (ws / "people" / "index.md").write_text("# People\n\n- [Jo Lee](jo-lee.md): co-founder\n"
@@ -1396,6 +1674,8 @@ def self_test() -> int:
         members = ["--member", "Kim Park", "--member", "Jo Lee"]
 
         rc, out = run("init", "crew", *members)
+        check("init's plan names owners and for: values it will turn into handles, and lists the ones it can't",
+              ("handle in 2 task(s)" in out, "tasks-done.md: owner: and for: name team members by handle in 1 task(s)" in out, "for:Sam-Client (1)" in out), (True, True, True))
         check("init shows the plan, including which sections go private and which stay shared",
               (rc, "--apply" in out, (ws / "team.md").exists(), "workspace.md 'Your Role'" in out,
                "sources.md 'Calendar (example)'" in out, "stay shared" in out and "'Slack (example)'" in out),
@@ -1420,9 +1700,11 @@ def self_test() -> int:
         shutil.rmtree(hist)
         rc, out = run("init", "crew", *members, "--apply")
         check("init --apply", (rc, out.count("Traceback")), (0, 0))
-        check("init: your lists move into your own files, IDs unchanged",
-              ((ws / "tasks.md").exists(), "CRW-1" in read(ws / "tasks" / "kim-park.md"),
-               "PIL-2 Jo's owner:Jo" in read(pil / "tasks" / "kim-park.md")), (False, True, True))
+        kp = read(pil / "tasks" / "kim-park.md")
+        check("init: your lists move into your own files, IDs unchanged, names turned into handles",
+              ((ws / "tasks.md").exists(), "CRW-1" in read(ws / "tasks" / "kim-park.md"), "PIL-2 Jo's owner:jo-lee" in kp,
+               "PIL-1 Mine for:kim-park" in kp, "owner:jo-lee" in read(pil / "_archive" / "tasks-done.md"),
+               "for:Sam-Client" in kp), (False, True, True, True, True, True))
         check("init: you lead each project", "- lead: kim-park" in read(pil / "project.md"), True)
         pm = read(pil / "project.md")
         check("init: your profile of a teammate goes private and unlinked everywhere; a client's stays",
@@ -1672,6 +1954,82 @@ def self_test() -> int:
                    (wc / ".git").exists()), (0, True, True, False, True, True))
             rc, out = run(*share, "--apply")
             check("share-project refuses a project that isn't there any more", rc, 2)
+
+            # join takes the name team.md records, and never guesses one
+            rc, out = run("join", str(remote))
+            check("join with no name uses the one team.md records", (rc, "workspaces/crew is a repository already" in out),
+                  (2, True))
+            check("init records the workspace's name and the transcripts setting in team.md",
+                  ("- workspace: crew" in read(ws / "team.md"), "- transcripts: local" in read(ws / "team.md")), (True, True))
+            bare_wc = tmp / "web-client.git"
+            subprocess.run(["git", "init", "-q", "--bare", str(bare_wc)], capture_output=True)
+            local_git(wc, "kim")
+            run("remote", "web-client", str(bare_wc))
+            run("sync", "web-client")
+            shutil.move(str(wc), str(tmp / "web-client-aside"))
+            rc, out = run("join", str(bare_wc))
+            check("join with no name: the folder is named from team.md, and nothing temporary is left",
+                  (rc, (tmp / "workspaces" / "web-client" / "team.md").exists(),
+                   [d.name for d in (tmp / "workspaces").iterdir() if d.name.startswith(".joining")]), (0, True, []))
+            nameless = tmp / "nameless-work"
+            nameless.mkdir()
+            write(nameless / "team.md", "# Team\n\n## Members\n\n- Kim Park\n- Jo Lee\n")
+            sh(nameless, "init", "-q")
+            local_git(nameless, "jo")
+            sh(nameless, "add", "-A")
+            sh(nameless, "commit", "-q", "-m", "old team.md")
+            rc, out = run("join", str(nameless))
+            check("join with no name and none recorded refuses, asking for one",
+                  (rc, "doesn't record its name" in out, [d.name for d in (tmp / "workspaces").iterdir()
+                                                           if d.name.startswith(".joining") or d.name == "nameless-work"]),
+                  (2, True, []))
+
+            # raw transcripts: a setting, and a hand-edited .gitignore counts as shared
+            text = read(ws / "team.md")
+            write(ws / "team.md", re.sub(r"## Settings\n\n(- .*\n)+\n", "", text))
+            write(ws / ".gitignore", "\n".join(l for l in read(ws / ".gitignore").splitlines() if l != TRANSCRIPTS_LINE)
+                  + "\n# transcripts are shared\n")
+            tasks._TEAM_CACHE.clear()
+            check("a .gitignore with the transcripts line taken out by hand counts as shared", transcripts_mode(ws), "shared")
+            write(ws / "projects" / "web" / "meetings" / "transcripts" / "call-2026-12-14.md", "Raw words.\n")
+            rc, out = run("sync", "crew")
+            check("sync shares the transcript, and never puts the line back",
+                  (rc, bool(sh(ws, "ls-files", "projects/web/meetings/transcripts/call-2026-12-14.md").stdout.strip()),
+                   TRANSCRIPTS_LINE in read(ws / ".gitignore")), (0, True, False))
+            rc, out = run("settings", "crew")
+            check("settings writes down what's true now: the name, and transcripts shared",
+                  (rc, "- workspace: crew" in read(ws / "team.md"), "- transcripts: shared" in read(ws / "team.md"),
+                   TRANSCRIPTS_LINE in read(ws / ".gitignore")), (0, True, True, False))
+            rc, out = run("settings", "crew", "--transcripts", "local")
+            check("settings --transcripts local puts the line back, and says shared ones stay",
+                  (rc, TRANSCRIPTS_LINE in read(ws / ".gitignore"), "- transcripts: local" in read(ws / "team.md"),
+                   "stay there" in out), (0, True, True, True))
+            rc, out = run("settings", "crew", "--transcripts", "shared")
+            check("settings --transcripts shared takes it out again, and warns that waiting transcripts will go",
+                  (rc, TRANSCRIPTS_LINE in read(ws / ".gitignore"), transcripts_mode(ws), "go to the team" in out),
+                  (0, False, "shared", True))
+            rc, out = run("status", "crew")
+            check("status shows the workspace's name and the transcripts setting",
+                  ("workspace name: crew" in out, "raw transcripts: shared" in out), (True, True))
+
+            # your own older copy of a team's workspace
+            old = tmp / "workspaces" / "acme"
+            (old / "projects" / "site" / "tasks").mkdir(parents=True)
+            write(old / "workspace.md", "# Workspace: Acme\n\n- key: ACM\n")
+            write(old / "projects" / "site" / "project.md", "# Project: Site\n\n- key: SIT\n")
+            write(old / "projects" / "site" / "tasks.md", "# Site\n\n## Open\n\n- [ ] SIT-4 Launch it\n\n## Done\n\n"
+                                                         "- moved SIT-2 → SIT-3 (2026-12-01)\n")
+            rc, out = run("set-aside", "acme")
+            check("set-aside shows the plan and changes nothing", (rc, "SIT becomes SITO" in out, old.exists()), (0, True, True))
+            rc, out = run("set-aside", "acme", "--apply")
+            moved = tmp / "workspaces" / "acme-old"
+            st = read(moved / "projects" / "site" / "tasks.md")
+            check("set-aside: <ws>-old, its keys and every ID with a letter O, tombstones included",
+                  (rc, old.exists(), "- key: SITO" in read(moved / "projects" / "site" / "project.md"),
+                   "- key: ACMO" in read(moved / "workspace.md"), "SITO-4 Launch it" in st, "moved SITO-2 → SITO-3" in st),
+                  (0, False, True, True, True, True))
+            rc, out = tasks_run("show", "SITO-4")
+            check("...and tasks.py finds the task by its new ID", rc, 0)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
         REPO = tasks.REPO = real

@@ -19,7 +19,7 @@
 ## Created on demand
 
 - `workstreams/`: one file per workstream (from `workstreams/workstream.md` in this form), each with a row in `knowledge-map.md`.
-- `meetings/`: meeting notes from `/marty-process-transcript` (`{type}-{label}-{date}.md`), with raw transcripts in `meetings/transcripts/` (same base name; may contain sensitive content, never share it).
+- `meetings/`: meeting notes from `/marty-process-transcript` (`{type}-{label}-{date}.md`), with raw transcripts in `meetings/transcripts/` (same base name; may contain sensitive content, so never share one outside the workspace). In a team workspace, raw transcripts stay on each person's computer unless its `team.md` says `- transcripts: shared`.
 - `artifacts/`: produced docs: plans, roadmaps, briefs, analyses, diagrams.
 - `reports/`: status reports from `/marty-report`.
 - `stakeholders/`: people who only matter inside this project. Everyone else lives in the workspace's `people/`.

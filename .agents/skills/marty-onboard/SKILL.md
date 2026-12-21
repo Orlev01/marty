@@ -42,7 +42,7 @@ A few plain sentences:
 
 ### 2. Your workspace
 
-If `python3 tools/tasks.py projects` already lists a workspace (made with `/marty-new-workspace` before onboarding), confirm it instead of creating one. If a teammate has shared a team workspace with [client], join it with `/marty-team join {url} {ws}` instead. Otherwise:
+If `python3 tools/tasks.py projects` already lists a workspace (made with `/marty-new-workspace` before onboarding), confirm it instead of creating one. If a teammate has shared a team workspace with [client], join it with `/marty-team join {url} {ws}` instead, where `{ws}` is the workspace's name the teammate gives (its `team.md` records it). Otherwise:
 
 "Where does most of your work happen: a company, a client, your own business? Or is this for personal projects?"
 → `python3 tools/scaffold.py workspace {slug} --name "{Name}" --kind "{kind}"` (kind: company, client, own business, personal, or other)

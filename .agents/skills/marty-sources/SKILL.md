@@ -64,7 +64,7 @@ The tools [client]'s work lives in (Linear, Slack, a calendar) reach Marty throu
 1. Run `python3 tools/sources.py connectors --agent {claude | codex | gemini}`, naming the agent you are. It shows each listed connector as `ok` or `MISSING`, from this computer's agent settings, with the exact step to add a missing one.
 2. Check your own tools too: a connector turned on in [client]'s account (claude.ai's, for Claude Code) never shows in a settings file. If you already have a working tool for one marked MISSING, say it's set up.
 3. For each one still missing, give [client] the step. Offer to run the add command (it changes this agent's settings, so only on [client]'s go); the sign-in that follows is always [client]'s own.
-4. To list a new one: `python3 tools/sources.py connector-add {name} --workspace {ws} --url {its MCP address} --what "{what it's for}"` for the team's, or `--mine` for [client]'s own (`--how "{steps}"` when there's no address to add, like a connector turned on in claude.ai). In a team workspace the list reaches everyone at the next sync. `connector-remove {name}` takes one off.
+4. To list a new one: `python3 tools/sources.py connector-add {name} --workspace {ws} --url {its MCP address} --what "{what it's for}"` for the team's, or `--mine` for [client]'s own (`--how "{steps}"` when there's no address to add, like a connector turned on in claude.ai). `{name}` can be the tool's display name: `"Microsoft 365"` is listed as `microsoft-365`. In a team workspace the list reaches everyone at the next sync. `connector-remove {name}` takes one off.
 
 ## peek
 

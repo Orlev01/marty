@@ -24,7 +24,7 @@ Extract participants, date, approximate duration.
 - No projects yet: route to the workspace, and mention `/marty-new-project` once.
 - Fits nothing → say so and ask (new project, or out of scope).
 
-**A team workspace** (its folder has a `team.md`; teammates' Martys share it): run `python3 tools/team.py sync {ws}` now, then look in the target's `meetings/` for this meeting (same date, same people or topic, usually filed by a teammate as `…-{their handle}.md`). If it's already filed, don't write a second note or log its decisions again. Read their note, add only the tasks of [client]'s that it missed (Step 8, into [client]'s own list), still save [client]'s transcript (Step 7; it stays on this machine) and update [client]'s private profiles (Step 10, `me/people/` only), tell [client] it was already filed and by whom, run `team.py sync {ws}`, and stop.
+**A team workspace** (its folder has a `team.md`; teammates' Martys share it): run `python3 tools/team.py sync {ws}` now, then look in the target's `meetings/` for this meeting (same date, same people or topic, usually filed by a teammate as `…-{their handle}.md`). If it's already filed, don't write a second note or log its decisions again. Read their note, add only the tasks of [client]'s that it missed (Step 8, into [client]'s own list), still save [client]'s transcript (Step 7, which says where it goes) and update [client]'s private profiles (Step 10, `me/people/` only), tell [client] it was already filed and by whom, run `team.py sync {ws}`, and stop.
 
 **A workspace meeting** uses `workspaces/<ws>/` wherever the steps below say the project: the note in its `meetings/`, the transcript in its `meetings/transcripts/`, decisions in its `decisions.md`, and each topic the meeting moved as a dated `**Update (YYYY-MM-DD):**` line in its `open-threads.md` (in place of workstream Logs).
 
@@ -56,7 +56,12 @@ Save the transcript exactly as provided to `meetings/transcripts/{base}.md` via 
 - Transcript was pasted into the conversation → `python3 tools/save_transcript.py --from-session {dest} --anchor-start "{first ~8 words, verbatim}" --anchor-end "{last ~8 words, verbatim}"`. The script pulls the paste straight from the session .jsonl and saves the slice between the anchors inclusive. `--from-session` reads Claude Code's session log, so it's Claude Code only: in another agent, write the file directly, exactly as pasted, and say so.
 - Transcript was fetched through a connector (Step 1) → in Claude Code, the same `--from-session` command with anchors: when no pasted message matches, the script searches connector results too, including large ones Claude Code saved to a file. In another agent, write the file directly, as above.
 
-The script prints a byte count and the first/last 80 chars: check they match the transcript's real start and end before moving on. If the script fails or the check looks wrong, fall back to writing the file directly and say so. Transcripts stay in this folder, and go only to the workspace's own private repository, if it has one (in a team workspace, its `.gitignore` keeps `meetings/transcripts/` on [client]'s machine). They may contain sensitive content: never share them, and redact identifying details if one ever goes anywhere else.
+The script prints a byte count and the first/last 80 chars: check they match the transcript's real start and end before moving on. If the script fails or the check looks wrong, fall back to writing the file directly and say so. Transcripts stay in this folder, and go only to the workspace's own private repository, if it has one. In a team workspace, `team.md` says where they go, under `## Settings`:
+- `- transcripts: local` (the default): the workspace's `.gitignore` keeps `meetings/transcripts/` on [client]'s computer. Teammates get the note, not the raw words.
+- `- transcripts: shared`: the next sync commits the transcript, and every teammate can read the raw words. Say so in Step 13.
+- No line: local, unless the workspace's `.gitignore` no longer lists `**/meetings/transcripts/` (someone took it out by hand), which counts as shared.
+
+They may contain sensitive content: never share them beyond the workspace, and redact identifying details if one ever goes anywhere else.
 
 ## Step 8 — Capture the tasks
 Every action from Step 5, [client]'s and everyone else's, in one batch (`add-batch --file workspaces/.batch.json`, as in `core/tasks.md`). Each gets `src:` set to the base name. Fill `owner`, `due`, and `for` from what was said, and use defaults for the rest. Actions that already exist as tasks get `tasks.py set` / `note` instead of a twin. Tasks completed in the meeting get `tasks.py done`. Keep the IDs the tool prints: the note cites them.
@@ -93,7 +98,7 @@ Tell [client]:
 - people updated
 - the one or two things that actually matter
 
-Name any action [client] must take soon. In a team workspace, run `python3 tools/team.py sync {ws}` last, so teammates get the note and their tasks.
+Name any action [client] must take soon. In a team workspace, run `python3 tools/team.py sync {ws}` last, so teammates get the note and their tasks. If its transcripts are shared, say in a line that the raw transcript went to the team too.
 
 ## Principles
 - Extract what was said, not what should have been. An empty bucket gets one line.
