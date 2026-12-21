@@ -15,9 +15,10 @@ notes and move with it. Files:
 A team workspace (one with a team.md, shared by several people's Martys through git) has one file
 per person instead, tasks/<handle>.md, in the workspace and in each project. New tasks go in your
 own file, and any member may change any task where it stands (git records who changed what); lint
---fix and archive touch only your own files. A new ID carries the writer's letter from team.md
-(DAT-D16), so two people never take the same one, and a task with no owner belongs to the person
-whose file it's in.
+--fix and archive touch only your own files. Each person is known by the slug of their name in
+team.md (dana-reyes), and a task with no owner belongs to the person whose file it's in. IDs are
+plain (DAT-16); if two people take the same number before syncing, team.py sync renumbers the one
+that wasn't shared yet.
 
 Commands (run `python3 tools/tasks.py <command> -h` for options):
 
@@ -90,7 +91,7 @@ DATE_FIELDS = {"due", "added", "touched", "done"}
 TASK_RE = re.compile(r"^(?P<indent>[ \t]*)[-*] \[(?P<box>[ xX])\] (?P<body>.*\S)\s*$")
 # hand-typed lines that look like tasks but don't parse: "- [] x", "- [ ]x", "-[ ] x", "1. [ ] x", "+ [x] x"
 NEAR_TASK_RE = re.compile(r"^(?P<indent>[ \t]*)(?:[-*+]|\d+[.)])[ \t]*\[(?P<box>[ xXvV*/-]{0,2})\](?!\()[ \t]*(?P<body>.*?)\s*$")
-ID_PAT = r"[A-Z][A-Z0-9]{0,9}-[A-Z]?\d+"  # KEY-12, or KEY-J12 in a team workspace (J: the writer's letter)
+ID_PAT = r"[A-Z][A-Z0-9]{0,9}-[A-Z]?\d+"  # KEY-12 (KEY-J12: a team workspace's ID from before v4)
 ID_RE = re.compile(r"^(?P<id>" + ID_PAT + r")(?:\s+|$)")
 LETTERED_ID_RE = re.compile(r"[A-Z][A-Z0-9]{0,9}-[A-Z]\d+")
 KEY_RE = re.compile(r"[A-Z][A-Z0-9]{0,9}")
@@ -98,8 +99,8 @@ META_RE = re.compile(r"^[-*]\s+([a-z_]+):\s*(.*?)\s*(?:\s#.*)?$")
 TOMBSTONE_RE = re.compile(r"^[ \t]*[-*][ \t]+moved[ \t]+(?P<old>" + ID_PAT + r")[ \t]+(?:→|->)[ \t]+"
                           r"(?P<new>" + ID_PAT + r")(?:[ \t]+\((?P<date>\d{4}-\d{2}-\d{2})\))?")
 MOVED_FROM_RE = re.compile(r"\bmoved from (?P<old>" + ID_PAT + r")\b")
-TEAM_MEMBER_RE = re.compile(r"^[-*]\s+(?P<handle>[a-z][a-z0-9-]{0,30}):\s+(?P<name>[^()\n]*?\S)\s*"
-                            r"\((?P<letter>[A-Z])\)\s*$")
+TEAM_MEMBER_RE = re.compile(r"^[-*]\s+(?:(?P<handle>[a-z][a-z0-9-]{0,30}):\s+)?(?P<name>[^():\n]*?[^\s():])\s*"
+                            r"(?:\((?P<letter>[A-Z])\))?\s*$")  # `- Dana Reyes`; older files: `- dana: Dana Reyes (D)`
 HANDLE_RE = re.compile(r"[a-z][a-z0-9-]{0,30}")
 CONFLICT_RE = re.compile(r"^(<<<<<<<|>>>>>>>)( |$)")  # a git merge left both versions in the file
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -193,11 +194,12 @@ def me_aliases() -> set:
 
 
 class Team:
-    """A team workspace's people, from workspaces/<ws>/team.md: lines like `- jo: Jo Lee (J)` (a
-    handle, which names their task files; their full name; the letter their task IDs carry) under
-    `## Members`, and under `## Former members` for people who've left, whose files the team may tidy.
-    A line that doesn't read is a problem, and nobody writes until it's fixed: a member silently
-    missing would leave their files open to everyone."""
+    """A team workspace's people, from workspaces/<ws>/team.md: one line per person, `- Dana Reyes`,
+    under `## Members`, and under `## Former members` for people who've left. Each person is known by
+    the slug of their name (dana-reyes), which names their task files and fills owner: fields. (An
+    older team.md wrote `- dana: Dana Reyes (D)`: a handle and an ID letter. The handle still counts;
+    the letter no longer does anything.) A line that doesn't read is a problem, and nobody writes
+    until it's fixed: a member silently missing would make their tasks look like nobody's."""
 
     def __init__(self, path: Path, text: str):
         self.path, self.members, self.former, self.problems = path, {}, {}, []
@@ -210,22 +212,22 @@ class Team:
                 continue
             if section == "other":
                 continue
-            m = TEAM_MEMBER_RE.match(st)
-            if not m:
-                if re.match(r"[-*]\s+\S+:", st):
-                    self.problems.append(f"line {n} doesn't read as a person: write `- handle: Full Name (L)`, "
-                                         "L a capital letter")
+            if not re.match(r"[-*]\s+\S", st):
                 continue
-            h, name, letter = m.group("handle"), " ".join(m.group("name").split()), m.group("letter")
+            m = TEAM_MEMBER_RE.match(st)
+            name = " ".join(m.group("name").split()) if m else ""
+            h = (m.group("handle") or person_key(name)) if m else ""
+            if not m or not HANDLE_RE.fullmatch(h):
+                self.problems.append(f"line {n} doesn't read as a person: write `- Full Name` (letters, spaces "
+                                     "and hyphens)")
+                continue
             people = {**self.members, **self.former}
             if h == "me":
-                self.problems.append(f"line {n}: 'me' can't be a handle")
+                self.problems.append(f"line {n}: 'me' can't be a name here")
             elif h in people:
                 self.problems.append(f"{h} is listed twice")
-            elif any(l == letter for _, l in people.values()):
-                self.problems.append(f"letter {letter} is taken, so {h} needs another")
             else:
-                (self.former if section == "former" else self.members)[h] = (name, letter)
+                (self.former if section == "former" else self.members)[h] = (name, m.group("letter") or "")
         for h in self.members:
             for o, (name, _) in self.members.items():
                 if o != h and person_key(name).split("-")[0] == h:
@@ -946,22 +948,22 @@ class TaskFile:
             self.lines.insert(nxt, "")
 
     def next_id(self) -> str:
-        """One past the highest number this list's key has ever had, anywhere. In a team the ID
-        carries the writer's letter (DAT-D16), and its numbers continue from the list's plain ones."""
+        """One past the highest number this list's key has ever had, anywhere. In a team, numbers
+        also continue past older IDs that carried a writer's letter (DAT-D16). Two people who add a
+        task before syncing can pick the same number: team.py sync renumbers the one not yet shared."""
         c = self.container
-        letter = c.team.letter(self.person) if c.team and self.person else ""
-        prefixes = [f"{c.key}-{letter}"] + ([f"{c.key}-"] if letter else [])
+        lettered = bool(c.team)
         if self._hw is None:
-            self._hw = max(id_high_water(p, exclude=self.path) for p in prefixes)
+            self._hw = id_high_water(f"{c.key}-", exclude=self.path, lettered=lettered)
         text = "\n".join(self.lines)
-        here = [int(n) for p in prefixes for n in re.findall(rf"\b{re.escape(p)}(\d+)\b", text)]
-        n = max([self._hw] + here) + 1
+        pat = rf"\b{re.escape(c.key)}-{'[A-Z]?' if lettered else ''}(\d+)\b"
+        n = max([self._hw] + [int(x) for x in re.findall(pat, text)]) + 1
         self._hw = n
-        return f"{prefixes[0]}{n}"
+        return f"{c.key}-{n}"
 
     def assign_missing_ids(self) -> list:
         self.parse()
-        if not self.writable:  # someone else's file: their Marty numbers new lines, with their letter
+        if not self.writable:  # someone else's file: their Marty numbers its new lines
             return []
         given = []
         for t in self.tasks:
@@ -1014,9 +1016,10 @@ def id_files() -> list:
     return [p for c in containers(include_archived=True) for p in list_paths(c)]
 
 
-def id_high_water(prefix: str, exclude: Path | None = None) -> int:
-    """The highest number after `prefix` (DAT- or DAT-D) in any file that can hold an ID."""
-    pat = re.compile(rf"\b{re.escape(prefix)}(\d+)\b")
+def id_high_water(prefix: str, exclude: Path | None = None, lettered: bool = False) -> int:
+    """The highest number after `prefix` (DAT-) in any file that can hold an ID; with lettered, also
+    after an older team ID's letter (DAT-D16)."""
+    pat = re.compile(rf"\b{re.escape(prefix)}{'[A-Z]?' if lettered else ''}(\d+)\b")
     n = 0
     for p in id_files():
         if exclude is not None and p == exclude:
@@ -2921,7 +2924,7 @@ def self_test() -> int:
               ("Window 2027-02-01 → 2027-02-01" in out, "changed (1): WEB-2 Approve logo (owner Sam, blocked)" in out),
               (True, True))
 
-        # ── team workspaces: a file per person, lettered IDs, and you change only what's yours
+        # ── team workspaces: a file per person, plain IDs, and anyone changes anything (an older team.md here)
         os.environ["MARTY_TODAY"] = "2026-12-14"
         crew = REPO / "workspaces" / "crew"
         pil = crew / "projects" / "pilot"
@@ -2942,26 +2945,26 @@ def self_test() -> int:
                          "- [ ] Jo's line with no ID yet added:2026-12-12\n\n## Done\n", encoding="utf-8")
         jo_before = read(jo_md)
         rc, out = run("add", "--to", "pilot", "Kim's", "first")
-        check("team: a new task goes in your own file, with your letter, numbered past the old plain IDs",
-              (rc, out.split()[3], "PIL-K8" in read(pil / "tasks" / "kim.md")), (0, "PIL-K8", True))
+        check("team: a new task goes in your own file, numbered past every older ID (plain or lettered)",
+              (rc, out.split()[3], "PIL-8" in read(pil / "tasks" / "kim.md")), (0, "PIL-8", True))
         rc, out = run("add", "--to", "pilot", "Review", "Jo's", "draft", "--owner", "Jo", "--for", "Al Diaz")
         check("team: owner and for name a member by handle", "owner:jo for:al" in out, True)
         rc, out = run("add", "--to", "pilot", "Mine", "again", "--owner", "Kim Park")
-        check("team: you as owner in your own file is left blank", ("PIL-K10" in out, "owner:" in out), (True, False))
+        check("team: you as owner in your own file is left blank", ("PIL-10" in out, "owner:" in out), (True, False))
         rc, out = run("add", "--to", "crew/", "Workspace", "one")
         check("team: the workspace's own list is per person too",
               (out.split()[3], (crew / "tasks" / "kim.md").exists(), (crew / "tasks.md").exists()),
-              ("CRW-K1", True, False))
+              ("CRW-1", True, False))
         rc, out = run("list", "--owner", "me", "--workspace", "crew")
         check("team: your tasks, wherever they sit",
-              [x in out for x in ("PIL-J3", "PIL-K8", "PIL-K10", "CRW-K1", "PIL-J1", "PIL-J2")],
+              [x in out for x in ("PIL-J3", "PIL-8", "PIL-10", "CRW-1", "PIL-J1", "PIL-J2")],
               [True, True, True, True, False, False])
         rc, out = run("list", "--owner", "jo", "--workspace", "crew")
         check("team: a teammate's tasks, including ones you captured for them",
-              [x in out for x in ("PIL-J1", "PIL-J2", "PIL-K9", "PIL-J3")], [True, True, True, False])
+              [x in out for x in ("PIL-J1", "PIL-J2", "PIL-9", "PIL-J3")], [True, True, True, False])
         rc, out = run("brief", "--workspace", "crew")
         check("team brief: your view, then one line per teammate, and Jo's ID-less line left for Jo",
-              ("doing     PIL-J3" in out, "jo: PIL-K9" in out, "jo: PIL-J2" in out, "PIL-J1" in out,
+              ("doing     PIL-J3" in out, "jo: PIL-9" in out, "jo: PIL-J2" in out, "PIL-J1" in out,
                "Jo Lee: 4 open · last update" in out, "Al Diaz: 0 open · nothing filed yet" in out,
                read(jo_md) == jo_before),
               (True, True, True, False, True, True, True))
@@ -2983,24 +2986,24 @@ def self_test() -> int:
         check("team: reopening in a teammate's file stays in place too",
               (rc, any(l.startswith("- [ ] PIL-J3") for l in lines), len(lines) == len(before)),
               (0, True, True))
-        rc, out = run("move", "PIL-K8", "--to", "crew/")
-        check("team: moving within your own files", (rc, "CRW-K2" in out,
-                                                     "moved PIL-K8 → CRW-K2" in read(pil / "tasks" / "kim.md")),
+        rc, out = run("move", "PIL-8", "--to", "crew/")
+        check("team: moving within your own files", (rc, "CRW-2" in out,
+                                                     "moved PIL-8 → CRW-2" in read(pil / "tasks" / "kim.md")),
               (0, True, True))
         jo_md.write_text(read(jo_md).replace("## Open\n", "## Open\n\n- [ ] PIL-J4 Book the venue added:2026-12-10\n", 1),
                          encoding="utf-8")
         rc, out = run("move", "PIL-J4", "--to", "crew/")
         crew_kim = read(crew / "tasks" / "kim.md")
         check("team: moving a teammate's task: it lands in your list with its owner, their file keeps a tombstone",
-              (rc, "CRW-K3" in out, "owner:jo" in next((l for l in crew_kim.splitlines() if "CRW-K3" in l), ""),
-               "moved PIL-J4 → CRW-K3" in read(jo_md)), (0, True, True, True))
-        rc, out = run("show", "PIL-K9")
+              (rc, "CRW-3" in out, "owner:jo" in next((l for l in crew_kim.splitlines() if "CRW-3" in l), ""),
+               "moved PIL-J4 → CRW-3" in read(jo_md)), (0, True, True, True))
+        rc, out = run("show", "PIL-9")
         check("team: show finds a task in your file", (rc, "tasks/kim.md" in out), (0, True))
         rc, out = run("lint")
         check("team: lint leaves a teammate's file to them", ("jo.md" in out, "crew" in out), (False, False))
         run("lint", "--fix")
         check("team: lint --fix never rewrites a teammate's file", read(jo_md).count("PIL-J"), 4)
-        run("done", "PIL-K10")
+        run("done", "PIL-10")
         os.environ["MARTY_TODAY"] = "2027-02-01"
         before_jo = read(jo_md)
         run("archive", "--days", "30")
@@ -3013,17 +3016,18 @@ def self_test() -> int:
               (2, True))
         (REPO / "me" / "settings.md").write_text("- name: Pat Doe\n- handle: kim\n", encoding="utf-8")
         rc, out = run("add", "--to", "pilot", "Handle", "set")
-        check("team: `- handle:` in settings says who you are", (rc, "PIL-K" in out), (0, True))
+        check("team: `- handle:` in settings says who you are", (rc, "Handle set" in read(pil / "tasks" / "kim.md")),
+              (0, True))
         (REPO / "me" / "settings.md").write_text("- name: Kim Park\n- task_default_priority: P2\n- stale_days: 14\n",
                                                  encoding="utf-8")
         (pil / "tasks.md").write_text("# Pilot\n\n## Open\n\n- [ ] PIL-3 Old shared one\n\n## Done\n", encoding="utf-8")
-        (crew / "team.md").write_text("- kim: Kim Park (K)\n- jo: Jo Lee (K)\n", encoding="utf-8")
+        (crew / "team.md").write_text("- kim: Kim Park (K)\n- Jo Lee\n- jo-lee: Jo Lee\n", encoding="utf-8")
         rc, out = run("lint")
-        check("team: lint flags a shared tasks.md and a letter used twice",
-              ("a shared list in a team workspace" in out, "letter K is taken" in out), (True, True))
+        check("team: lint flags a shared tasks.md and a person listed twice",
+              ("a shared list in a team workspace" in out, "jo-lee is listed twice" in out), (True, True))
         rc, out = run("list", "--owner", "me", "--to", "pilot")
         check("team: an old shared list's tasks count as the lead's", "PIL-3" in out, True)
-        check("a lettered ID parses", split_body("PIL-K12 Title")[0], "PIL-K12")
+        check("a lettered ID parses", split_body("PIL-12 Title")[0], "PIL-12")
         rc, out = run("add", "--to", "pilot", "Blocked", "while", "team.md", "is", "wrong")
         check("team: a team.md problem stops every write until it's fixed", (rc, "needs fixing" in out), (2, True))
         rc, out = run("move", "PIL-3", "--to", "pilot")
@@ -3031,7 +3035,8 @@ def self_test() -> int:
         (crew / "team.md").write_text("## Members\n\n- kim: Kim Park (K)\n- jo: Jo Lee (J)\n\n## Former members\n\n"
                                       "- zed: Zed Hart (Z)\n", encoding="utf-8")
         rc, out = run("move", "PIL-3", "--to", "pilot")
-        check("team: the lead moves their tasks out of an old shared list", (rc, "PIL-K" in out), (0, True))
+        check("team: the lead moves their tasks out of an old shared list",
+              (rc, "moved from PIL-3" in read(pil / "tasks" / "kim.md")), (0, True))
         (pil / "tasks" / "zed.md").write_text("# Pilot — Tasks\n\n## Open\n\n- [ ] PIL-Z1 Left behind\n"
                                               "- [ ] PIL-Z2 Also left\n\n## Done\n", encoding="utf-8")
         (pil / "tasks" / "unk.md").write_text("# Pilot — Tasks\n\n## Open\n\n- [ ] PIL-U1 Unknown person's\n\n"
@@ -3042,7 +3047,7 @@ def self_test() -> int:
         check("team: a former member's files are the team's to tidy, and so is anyone else's",
               (rc1, "owner:jo" in read(pil / "tasks" / "zed.md"), rc2, "moved PIL-Z2" in read(pil / "tasks" / "zed.md"),
                rc3), (0, True, 0, True, 0))
-        for bad_line, why in (("- jo: Jo Lee (j)", "doesn't read"), ("- me: Mel Ede (M)", "can't be a handle"),
+        for bad_line, why in (("- jo: Jo Lee (j)", "doesn't read"), ("- me: Mel Ede (M)", "can't be a name"),
                               ("- al: Al Diaz (A)\n- bo: Al Wong (B)", "first name")):
             (crew / "team.md").write_text(f"## Members\n\n- kim: Kim Park (K)\n{bad_line}\n", encoding="utf-8")
             rc, out = run("lint")
@@ -3054,7 +3059,7 @@ def self_test() -> int:
               (True, True, True))
         rc, out = run("list", "--owner", "others", "--workspace", "crew")
         check("team: --owner others is what you're waiting on, not a teammate's whole list",
-              ("PIL-K9" in out, "PIL-J2" in out, "PIL-J1" in out), (True, True, False))
+              ("PIL-9" in out, "PIL-J2" in out, "PIL-J1" in out), (True, True, False))
         rc, out = run("projects")
         check("team: projects shows each project's lead", "lead Kim Park" in out, True)
         run("add", "--to", "pilot", "Ours", "--owner", "Jo")
@@ -3075,6 +3080,15 @@ def self_test() -> int:
         check("team brief: a teammate's project with nothing of yours is one line, not a block",
               ("Teammates' projects, nothing of yours in them: Side [SID] (Jo Lee)" in out, "Side [SID] · on track" in out),
               (True, False))
+        duo = REPO / "workspaces" / "duo"
+        duo.mkdir()
+        (duo / "workspace.md").write_text("# Workspace: Duo\n\n- key: DUO\n", encoding="utf-8")
+        (duo / "team.md").write_text("# Team\n\n## Members\n\n- Kim Park\n- Jo Lee\n- Mary-Jane O Neil\n",
+                                     encoding="utf-8")
+        rc, out = run("add", "--to", "duo/", "First", "one", "--owner", "Jo")
+        check("team: each person is the slug of their name, and IDs are plain",
+              (rc, (duo / "tasks" / "kim-park.md").exists(), "DUO-1 First one owner:jo-lee" in out,
+               sorted(team_of(duo).members)), (0, True, True, ["jo-lee", "kim-park", "mary-jane-o-neil"]))
         visa = REPO / "workspaces" / "visa"
         visa.mkdir()
         (visa / "workspace.md").write_text("# Workspace: Visa\n\n- key: VIS\n", encoding="utf-8")

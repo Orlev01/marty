@@ -89,7 +89,7 @@ Check which connectors this environment actually has: calendar, Slack or another
 - **Tracker:** task links and reconcile.
 - **Transcripts:** `/marty-process-transcript`.
 
-Connectors are optional and set up in your agent itself (the README explains how); Marty uses whatever is connected and skips the rest.
+Connectors are optional and set up in your agent itself (the README explains how); Marty uses whatever is connected and skips the rest. If [client] joined a team workspace, run `/marty-sources connectors`: it lists the tools the team uses and the exact step to connect each in this agent. Offer to list their own tools (a calendar) with `python3 tools/sources.py connector-add {name} --mine …`, so a second computer knows what to set up.
 
 If they want sources registered: DMs and the calendar go in the workspace's `sources.md`; a project's channels, docs, and tracker go in its `sources/registry.md`. Material in folders elsewhere on the machine (a code repo, a data folder, research) can be registered too, and so can links (a claude.ai document, a Figma file), each with what it holds and when to look there (`/marty-sources add`).
 

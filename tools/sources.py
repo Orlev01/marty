@@ -31,8 +31,18 @@ Commands (python3 tools/sources.py <command> -h for options):
     remove NAME|PATH|URL  unregister a folder or link
     access                registered folders your agent may ask before reading, and how to grant access
                           (exit 1 only when a registered folder is missing)
+    connectors            the connectors (MCP servers) your workspaces and you use, whether your agent has
+                          each one, and how to add the missing ones: [--agent claude|codex|gemini]
+    connector-add NAME    list a connector: --workspace WS (the team's, in its sources.md) or --mine
+                          (me/connectors.md, yours only), with --url (its MCP address) or --how, and --what
+    connector-remove NAME take one off the list: --workspace WS or --mine
 
-Read-only except add, set, remove, and changes --mark. Python 3.8+, no dependencies.
+Connectors are the tools Marty reaches through your agent: Linear, Slack, a calendar. The sign-in is
+always each person's own, in their own agent; a workspace only lists which ones its work needs:
+
+    - connector: linear, url: https://mcp.linear.app/mcp, what: engineering issues (team ENG)
+
+Read-only except add, set, remove, connector-add, connector-remove, and changes --mark. Python 3.8+, no dependencies.
 Self-test: python3 tools/sources.py --self-test
 """
 from __future__ import annotations
@@ -748,6 +758,195 @@ def cmd_access(a) -> int:
     return 1 if gone else 0  # a needed setting is advice, not an error
 
 
+# ── connectors: which tools each person's agent needs ──────────────────────
+
+AGENTS = {"claude": "Claude Code", "codex": "Codex CLI", "gemini": "Gemini CLI"}
+CONNECTOR_RE = re.compile(r"^\s*[-*]\s+connector:\s*(?P<body>\S.*)$")
+CONNECTOR_NAME_RE = re.compile(r"[a-z0-9][a-z0-9_.-]{0,40}")
+
+
+def parse_connector(line: str) -> dict | None:
+    m = CONNECTOR_RE.match(line)
+    if not m:
+        return None
+    parts = re.split(r",\s*(?=(?:url|what|how):)", m.group("body").strip())
+    out = {"name": parts[0].strip().strip("`").lower()}
+    for part in parts[1:]:
+        k, _, v = part.partition(":")
+        out[k.strip()] = v.strip().strip("`")
+    if not CONNECTOR_NAME_RE.fullmatch(out["name"]) or is_placeholder("url", out.get("url", "")):
+        return None  # a template example
+    return out
+
+
+def connector_files() -> list:
+    """[(label, path)]: each workspace's sources.md (a team workspace's is shared), then yours."""
+    out = []
+    for c in tasks.containers():
+        if c.kind == "workspace":
+            out.append((c.slug + (" (team)" if (c.dir / "team.md").exists() else ""), c.dir / "sources.md"))
+    out.append(("yours", tasks.REPO / "me" / "connectors.md"))
+    return out
+
+
+def connectors_in(path: Path) -> list:
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    return [c for c in (parse_connector(l) for l in lines) if c]
+
+
+def _json(path: Path) -> dict:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def agent_servers(agent: str) -> dict:
+    """{server name: url} that this computer's agent has set up, from its own settings files. Connectors
+    an agent gets from its account (claude.ai's) aren't in any file, so they can't show here."""
+    home = Path(os.environ.get("HOME") or Path.home())
+    found = {}
+
+    def take(servers, where):
+        for n, conf in (servers or {}).items():
+            if isinstance(conf, dict):
+                found.setdefault(n.lower(), (conf.get("url") or conf.get("httpUrl") or "", where))
+    if agent == "claude":
+        homes = [Path(os.environ["CLAUDE_CONFIG_DIR"])] if os.environ.get("CLAUDE_CONFIG_DIR") else []
+        for f in [h / ".claude.json" for h in homes] + [home / ".claude.json"]:
+            j = _json(f)
+            take(j.get("mcpServers"), "user")
+            take((j.get("projects") or {}).get(str(tasks.REPO), {}).get("mcpServers"), "this folder")
+        take(_json(tasks.REPO / ".mcp.json").get("mcpServers"), "this folder")
+    elif agent == "codex":
+        f = Path(os.environ.get("CODEX_HOME") or home / ".codex") / "config.toml"
+        try:
+            text = f.read_text(encoding="utf-8")
+        except OSError:
+            text = ""
+        for m in re.finditer(r'^\[mcp_servers\.(?:"([^"]+)"|([^\]\s]+))\]\s*$(?P<body>(?:\n(?!\[).*)*)', text, re.M):
+            u = re.search(r'^\s*url\s*=\s*"([^"]*)"', m.group("body"), re.M)
+            found.setdefault((m.group(1) or m.group(2)).lower(), (u.group(1) if u else "", "user"))
+    elif agent == "gemini":
+        take(_json(home / ".gemini" / "settings.json").get("mcpServers"), "user")
+        take(_json(tasks.REPO / ".gemini" / "settings.json").get("mcpServers"), "this folder")
+    return found
+
+
+def has_connector(found: dict, c: dict) -> str | None:
+    """Where the agent has it: matched by name (- and _ alike) or by address."""
+    norm = lambda n: re.sub(r"[_.]", "-", n.lower())  # noqa: E731
+    for n, (u, where) in found.items():
+        if norm(n) == norm(c["name"]) or (c.get("url") and u and url_key(u) == url_key(c["url"])):
+            return where
+    return None
+
+
+def setup_steps(agent: str, c: dict) -> list:
+    n, u = c["name"], c.get("url")
+    steps = []
+    if u and agent == "claude":
+        steps = [f"claude mcp add --transport http --scope user {n} {u}", "then type /mcp in Claude Code and sign in"]
+    elif u and agent == "codex":
+        steps = [f"add to ~/.codex/config.toml:  [mcp_servers.{n}]  url = \"{u}\"", f"then run: codex mcp login {n}"]
+    elif u and agent == "gemini":
+        steps = [f"gemini mcp add --transport http {n} {u}", f"then type /mcp auth {n} in Gemini CLI"]
+    if c.get("how"):
+        steps.append(c["how"])
+    return steps or ["ask whoever listed it how to connect it (it has no url or how)"]
+
+
+def cmd_connectors(a) -> int:
+    agents = [a.agent] if a.agent else [k for k in AGENTS if shutil_which(k)] or list(AGENTS)
+    lists = [(label, path, connectors_in(path)) for label, path in connector_files()]
+    if not any(cs for _, _, cs in lists):
+        print("No connectors listed yet. List the tools your work needs: python3 tools/sources.py connector-add NAME "
+              "--workspace WS (the team's) or --mine (yours), with --url or --how, and --what")
+        return 0
+    for agent in agents:
+        found = agent_servers(agent)
+        print(f"{AGENTS[agent]} on this computer:")
+        for label, path, cs in lists:
+            if not cs:
+                continue
+            print(f"  {label} ({tasks.relpath(path)}):")
+            for c in cs:
+                where = has_connector(found, c)
+                what = f"  ({c['what']})" if c.get("what") else ""
+                print(f"    {'ok     ' if where else 'MISSING'} {c['name']}{what}" + (f"  [{where}]" if where else ""))
+                if not where:
+                    for step in setup_steps(agent, c):
+                        print(f"            {step}")
+        if agent == "claude":
+            print("  Connectors turned on in your claude.ai account appear in Claude Code without any file here: if "
+                  "your agent already has a tool for one marked MISSING, it's set up.")
+    print("The sign-in is always yours, in your own agent; nothing secret goes in these lists.")
+    return 0
+
+
+def shutil_which(cmd: str) -> bool:
+    import shutil  # noqa: PLC0415
+    return bool(shutil.which(cmd))
+
+
+def connector_target(a) -> tuple:
+    if bool(a.workspace) == bool(a.mine):
+        raise UserError("say where it goes: --workspace WS (the team's list) or --mine (yours only)")
+    if a.mine:
+        return tasks.REPO / "me" / "connectors.md", "# Your connectors\n\nTools only you use, through your own " \
+            "agent (your calendar, say). The team's are in each workspace's sources.md. Your agent keeps the " \
+            "sign-in; nothing secret goes here. Check them: python3 tools/sources.py connectors\n\n## Connectors\n"
+    c = tasks.resolve_target(a.workspace.rstrip("/") + "/")
+    return c.dir / "sources.md", f"# Sources — {c.slug}\n\n## Connectors\n"
+
+
+def cmd_connector_add(a) -> int:
+    name = a.name.strip().lower()
+    if not CONNECTOR_NAME_RE.fullmatch(name):
+        raise UserError(f"'{a.name}': a short name of lowercase letters, digits and hyphens (linear, google-calendar)")
+    if not a.url and not a.how:
+        raise UserError("give its MCP address (--url) or how to connect it (--how)")
+    path, fresh = connector_target(a)
+    bits = [f"connector: {name}"] + [f"{k}: {clean(v)}" for k, v in (("url", a.url), ("what", a.what), ("how", a.how)) if v]
+    line = "- " + ", ".join(bits)
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else fresh.rstrip("\n").splitlines()
+    at = next((i for i, l in enumerate(lines) if (parse_connector(l) or {}).get("name") == name), None)
+    if at is not None:
+        lines[at] = line
+    else:
+        head = next((i for i, l in enumerate(lines) if l.strip().lower() == "## connectors"), None)
+        if head is None:
+            lines += ["", "## Connectors", "", "The tools this workspace's work lives in. Each person connects them in "
+                      "their own agent, with their own sign-in; `python3 tools/sources.py connectors` says what's "
+                      "missing and how to add it.", ""]
+            head = len(lines) - 1
+        end = head + 1
+        while end < len(lines) and not lines[end].startswith("## "):
+            end += 1
+        while end > head + 1 and not lines[end - 1].strip():
+            end -= 1
+        lines[end:end] = [line]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_registry(path, lines)
+    print(f"{'updated' if at is not None else 'listed'} {name} in {tasks.relpath(path)}" +
+          (" (shared with the team at the next sync)" if (path.parent / "team.md").exists() else ""))
+    return 0
+
+
+def cmd_connector_remove(a) -> int:
+    path, _ = connector_target(a)
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    keep = [l for l in lines if (parse_connector(l) or {}).get("name") != a.name.strip().lower()]
+    if len(keep) == len(lines):
+        raise UserError(f"no connector '{a.name}' in {tasks.relpath(path)}")
+    write_registry(path, keep)
+    print(f"removed {a.name} from {tasks.relpath(path)}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="sources.py", description="Marty sources tool (see module docstring)")
     sub = ap.add_subparsers(dest="cmd")
@@ -791,6 +990,22 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(fn=cmd_remove)
     p = sub.add_parser("access", help="which registered folders your agent may ask before reading")
     p.set_defaults(fn=cmd_access)
+    p = sub.add_parser("connectors", help="which connectors your agent is missing, and how to add them")
+    p.add_argument("--agent", choices=sorted(AGENTS), help="the agent you're in (default: every one installed)")
+    p.set_defaults(fn=cmd_connectors)
+    p = sub.add_parser("connector-add", help="list a connector the team's work (or yours) needs")
+    p.add_argument("name")
+    p.add_argument("--workspace", help="the team's list, in that workspace's sources.md")
+    p.add_argument("--mine", action="store_true", help="yours only, in me/connectors.md")
+    p.add_argument("--url", help="its MCP server address")
+    p.add_argument("--how", help="how to connect it, when there's no address to add")
+    p.add_argument("--what", help="what it's for")
+    p.set_defaults(fn=cmd_connector_add)
+    p = sub.add_parser("connector-remove", help="take a connector off a list")
+    p.add_argument("name")
+    p.add_argument("--workspace")
+    p.add_argument("--mine", action="store_true")
+    p.set_defaults(fn=cmd_connector_remove)
     return ap
 
 
@@ -1065,6 +1280,66 @@ def self_test() -> int:
         check("remove", "Brand assets" not in (ws / "sources.md").read_text(encoding="utf-8"), True)
         rc, out = run("peek", "nothing-here")
         check("peek unknown fails", rc, 2)
+
+        # connectors: the team's list, yours, and what each agent on this computer has
+        saved_env = {k: os.environ.get(k) for k in ("HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME")}
+        home = tmp / "home"
+        (home / ".codex").mkdir(parents=True)
+        (home / ".gemini").mkdir()
+        os.environ["HOME"] = str(home)
+        for k in ("CLAUDE_CONFIG_DIR", "CODEX_HOME"):
+            os.environ.pop(k, None)
+        try:
+            rc, out = run("connectors", "--agent", "claude")
+            check("connectors with none listed says how to list one", (rc, "No connectors listed yet" in out), (0, True))
+            (ws / "team.md").write_text("## Members\n\n- Kim Park\n- Jo Lee\n", encoding="utf-8")
+            rc, out = run("connector-add", "linear", "--workspace", "acme", "--url", "https://mcp.linear.app/mcp",
+                          "--what", "engineering issues")
+            rc2, _ = run("connector-add", "slack", "--workspace", "acme", "--url", "https://mcp.slack.com/mcp",
+                         "--what", "decisions in #ops")
+            rc3, _ = run("connector-add", "google-calendar", "--mine", "--how", "turn on Google Calendar in your agent's "
+                         "connectors", "--what", "my meetings")
+            text = (ws / "sources.md").read_text(encoding="utf-8")
+            check("connector-add lists the team's in the workspace's sources.md, and yours in me/connectors.md",
+                  (rc, rc2, rc3, "shared with the team" in out, "- connector: linear, url: https://mcp.linear.app/mcp" in text,
+                   "## Calendar (example)" in text,
+                   "connector: google-calendar" in (tasks.REPO / "me" / "connectors.md").read_text(encoding="utf-8")),
+                  (0, 0, 0, True, True, True, True))
+            rc, out = run("connector-add", "linear", "--workspace", "acme", "--url", "https://mcp.linear.app/mcp",
+                          "--what", "engineering issues, team ENG")
+            check("connector-add again updates the line instead of adding a second",
+                  ((ws / "sources.md").read_text(encoding="utf-8").count("connector: linear"), "team ENG" in
+                   (ws / "sources.md").read_text(encoding="utf-8")), (1, True))
+            (ws / "sources.md").write_text((ws / "sources.md").read_text(encoding="utf-8")
+                                           + "- connector: {name}, url: {https://…}, what: {what it's for}\n", encoding="utf-8")
+            (home / ".claude.json").write_text(json.dumps({"mcpServers": {"Linear": {"type": "http", "url": "https://mcp.linear.app/mcp"}}}),
+                                               encoding="utf-8")
+            (home / ".codex" / "config.toml").write_text('model = "x"\n\n[mcp_servers.work-chat]\nurl = "https://mcp.slack.com/mcp"\n',
+                                                        encoding="utf-8")
+            rc, out = run("connectors", "--agent", "claude")
+            check("connectors: what Claude Code has, what's missing, and the exact step to add it",
+                  (rc, "ok      linear" in out, "MISSING slack" in out,
+                   "claude mcp add --transport http --scope user slack https://mcp.slack.com/mcp" in out,
+                   "MISSING google-calendar" in out, "turn on Google Calendar" in out, "{name}" in out, "claude.ai" in out),
+                  (0, True, True, True, True, True, False, True))
+            rc, out = run("connectors", "--agent", "codex")
+            check("connectors: Codex matches a server by its address, and gives Codex's steps",
+                  ("ok      slack" in out, "MISSING linear" in out, "codex mcp login linear" in out), (True, True, True))
+            (home / ".gemini" / "settings.json").write_text(json.dumps({"mcpServers": {"google_calendar": {"httpUrl": "https://x"}}}),
+                                                            encoding="utf-8")
+            rc, out = run("connectors", "--agent", "gemini")
+            check("connectors: Gemini's steps, and - and _ count as the same name",
+                  ("ok      google-calendar" in out, "gemini mcp add --transport http linear" in out), (True, True))
+            rc, out = run("connector-remove", "slack", "--workspace", "acme")
+            rc2, out2 = run("connector-add", "x", "--url", "https://x")
+            check("connector-remove, and connector-add needs a place", (rc, "connector: slack" in
+                  (ws / "sources.md").read_text(encoding="utf-8"), rc2), (0, False, 2))
+        finally:
+            for k, v in saved_env.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
         tasks.REPO = real

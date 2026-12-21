@@ -27,6 +27,12 @@ Web addresses that matter across this workspace: a claude.ai document or artifac
 
 - type: link, url: {https://…}, name: {short name}, what: {what it is}, use-when: {topics that should send Marty there}
 
+## Connectors
+
+The tools this workspace's work lives in. Each person connects them in their own agent, with their own sign-in (nothing secret goes here). `python3 tools/sources.py connectors` shows which ones this computer's agent is missing, and how to add them. Add one with `python3 tools/sources.py connector-add`.
+
+- connector: {name}, url: {https://… its MCP address}, what: {what it's for}
+
 ## How Marty Uses This
 
 **Slack DMs and channels** listed here are read on demand: when you ask, when `/marty-prep` needs a relationship's latest context, or when a session turns to that person.

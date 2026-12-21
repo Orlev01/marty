@@ -8,7 +8,7 @@ Sources are everything outside the Marty folder that a workspace or project draw
 - **Local folders** anywhere on this machine (a code repo, a data dump, a research folder), which Marty reads on demand when the conversation turns to them.
 - **Links** (a claude.ai document or artifact, a Figma file, a page), which Marty opens on demand and never pulls.
 
-Run `/marty-sources [list | add | remove | check | peek]`. Plain words work too: `/marty-sources add ~/Data/acme-research to website-refresh`.
+Run `/marty-sources [list | add | remove | check | peek | connectors]`. Plain words work too: `/marty-sources add ~/Data/acme-research to website-refresh`.
 
 ## list (the default)
 
@@ -54,6 +54,17 @@ Run `python3 tools/sources.py remove <name>` (a link can also be named by its ad
 Run `python3 tools/sources.py access` and report:
 - folders that are missing: fix the path or remove them
 - folders your agent can't read yet: offer the setting, as above
+
+Then run the connectors check below, and report what's missing.
+
+## connectors
+
+The tools [client]'s work lives in (Linear, Slack, a calendar) reach Marty through connectors: MCP servers set up in [client]'s own agent, signed in as [client]. A workspace lists the ones its work needs in its `sources.md` (`## Connectors`); a team workspace's list is shared, so everyone's agent gets set up the same way. Tools only [client] uses go in `me/connectors.md`. Nothing secret goes in either list: the sign-in stays in the agent.
+
+1. Run `python3 tools/sources.py connectors --agent {claude | codex | gemini}`, naming the agent you are. It shows each listed connector as `ok` or `MISSING`, from this computer's agent settings, with the exact step to add a missing one.
+2. Check your own tools too: a connector turned on in [client]'s account (claude.ai's, for Claude Code) never shows in a settings file. If you already have a working tool for one marked MISSING, say it's set up.
+3. For each one still missing, give [client] the step. Offer to run the add command (it changes this agent's settings, so only on [client]'s go); the sign-in that follows is always [client]'s own.
+4. To list a new one: `python3 tools/sources.py connector-add {name} --workspace {ws} --url {its MCP address} --what "{what it's for}"` for the team's, or `--mine` for [client]'s own (`--how "{steps}"` when there's no address to add, like a connector turned on in claude.ai). In a team workspace the list reaches everyone at the next sync. `connector-remove {name}` takes one off.
 
 ## peek
 
